@@ -119,6 +119,12 @@ export const Dashboard: React.FC = () => {
     total_comissao: number;
   }>>([]);
   const [clientesRetornoCount, setClientesRetornoCount] = useState<number>(0);
+  const [radarConversaoResumo, setRadarConversaoResumo] = useState<{
+    prontosMensal: number;
+    upsell1x: number;
+    posEntrega: number;
+    potencialMensal: number;
+  } | null>(null);
 
   // Formata o nome do membro de forma inteligente
   const formatarNomeMembro = (nome?: string | null, email?: string | null, userId?: string | null) => {
@@ -270,6 +276,33 @@ export const Dashboard: React.FC = () => {
         }
       } catch (err) {
         // Silencioso se tabela ou função de retorno estiver vazia
+      }
+
+      // Busca resumo rápido do Radar de Frequência & Conversão (este mês)
+      if (tenant?.id && !isOperador) {
+        try {
+          const agora = new Date();
+          const inicioMes = new Date(agora.getFullYear(), agora.getMonth(), 1);
+          const fimMes = new Date(agora.getFullYear(), agora.getMonth() + 1, 0);
+          const fmtIso = (d: Date) =>
+            `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+
+          const { data: radarData } = await supabase.rpc('obter_radar_conversao_clientes', {
+            p_tenant: tenant.id,
+            p_inicio: fmtIso(inicioMes),
+            p_fim: fmtIso(fimMes),
+          });
+          if (radarData?.resumo) {
+            setRadarConversaoResumo({
+              prontosMensal: Number(radarData.resumo.prontos_mensal_count || 0),
+              upsell1x: Number(radarData.resumo.upsell_combo_count || 0),
+              posEntrega: Number(radarData.resumo.pos_entrega_count || 0),
+              potencialMensal: Number(radarData.resumo.potencial_mensal_valor || 0),
+            });
+          }
+        } catch {
+          // Silencioso se ainda não houver dados ou permissão
+        }
       }
     } catch (err: any) {
       console.error('[Dashboard RPC Error]:', err);
@@ -1063,6 +1096,42 @@ export const Dashboard: React.FC = () => {
             </div>
             <p className="font-sans text-xs text-vapor-400">
               Clientes que não retornam há 30+ dias. Envie lembretes via WhatsApp em 1 clique.
+            </p>
+          </Card>
+
+          {/* Alerta 8: Dinheiro na Mesa — Radar de Frequência & Conversão */}
+          <Card
+            onClick={() => navigate('/clientes?aba=conversao')}
+            className={`p-4 bg-graphite-800 border-graphite-600 hover:border-emerald-500/60 transition-all cursor-pointer flex flex-col justify-between gap-3 group ${
+              (radarConversaoResumo?.prontosMensal || 0) + (radarConversaoResumo?.posEntrega || 0) > 0
+                ? 'border-emerald-500/60 bg-emerald-500/5'
+                : ''
+            }`}
+          >
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <Zap
+                  size={18}
+                  className={
+                    (radarConversaoResumo?.prontosMensal || 0) + (radarConversaoResumo?.posEntrega || 0) > 0
+                      ? 'text-emerald-400'
+                      : 'text-vapor-400'
+                  }
+                />
+                <span className="font-sans text-xs font-semibold text-vapor-200">Dinheiro na Mesa</span>
+              </div>
+              <span
+                className={`font-mono text-lg font-bold ${
+                  (radarConversaoResumo?.prontosMensal || 0) > 0 ? 'text-emerald-400' : 'text-amber-400'
+                }`}
+              >
+                {(radarConversaoResumo?.prontosMensal || 0) + (radarConversaoResumo?.upsell1x || 0)}
+              </span>
+            </div>
+            <p className="font-sans text-xs text-vapor-400">
+              {radarConversaoResumo
+                ? `${radarConversaoResumo.prontosMensal} p/ Plano Mensal • ${radarConversaoResumo.upsell1x} p/ Combo • ${radarConversaoResumo.posEntrega} Pós-Entrega 48h.`
+                : 'Veja clientes mais frequentes no mês, serviços mais lucrativos e ações no WhatsApp.'}
             </p>
           </Card>
         </div>

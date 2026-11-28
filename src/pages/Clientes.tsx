@@ -12,8 +12,9 @@ import { CadastroRapidoModal } from '../components/clientes/CadastroRapidoModal'
 import { ImportarCSVModal } from '../components/clientes/ImportarCSVModal';
 import { AbaOportunidadesRetorno } from '../components/clientes/AbaOportunidadesRetorno';
 import { AbaGarantias } from '../components/clientes/AbaGarantias';
+import { AbaFrequenciaConversao } from '../components/clientes/AbaFrequenciaConversao';
 import { extrairNumeroOS } from '../utils/formatters';
-import { Users, UserPlus, Search, Car, Phone, FileSpreadsheet, FileText, RotateCcw, ShieldCheck } from 'lucide-react';
+import { Users, UserPlus, Search, Car, Phone, FileSpreadsheet, FileText, RotateCcw, ShieldCheck, Sparkles } from 'lucide-react';
 
 export const Clientes: React.FC = () => {
   const navigate = useNavigate();
@@ -29,11 +30,12 @@ export const Clientes: React.FC = () => {
   const [isImportModalOpen, setIsImportModalOpen] = useState(false);
 
   const [searchParams, setSearchParams] = useSearchParams();
-  const [abaAtiva, setAbaAtiva] = useState<'todos' | 'incompletos' | 'inativos' | 'oportunidades' | 'garantias'>('todos');
+  const [abaAtiva, setAbaAtiva] = useState<'todos' | 'incompletos' | 'inativos' | 'oportunidades' | 'garantias' | 'conversao'>('todos');
   const [totalOportunidades, setTotalOportunidades] = useState<number>(0);
   const [totalGarantias, setTotalGarantias] = useState<number>(0);
+  const [totalConversaoDestaque, setTotalConversaoDestaque] = useState<number>(0);
 
-  // Sincroniza aba via URL (?aba=oportunidades ou ?aba=retorno ou ?aba=garantias ou ?aba=inativos)
+  // Sincroniza aba via URL (?aba=oportunidades ou ?aba=retorno ou ?aba=garantias ou ?aba=inativos ou ?aba=conversao)
   useEffect(() => {
     const abaParam = searchParams.get('aba');
     if (abaParam === 'oportunidades' || abaParam === 'retorno' || abaParam === 'reativacao') {
@@ -42,6 +44,8 @@ export const Clientes: React.FC = () => {
       setAbaAtiva('garantias');
     } else if (abaParam === 'inativos' || abaParam === 'arquivados') {
       setAbaAtiva('inativos');
+    } else if (abaParam === 'conversao' || abaParam === 'frequencia' || abaParam === 'radar') {
+      setAbaAtiva('conversao');
     }
   }, [searchParams]);
 
@@ -258,10 +262,31 @@ export const Clientes: React.FC = () => {
               </span>
             )}
           </button>
+
+          {!isOperador && (
+            <button
+              type="button"
+              onClick={() => { setAbaAtiva('conversao'); setSearchParams({ aba: 'conversao' }); }}
+              className={`px-3.5 py-2 text-xs font-semibold rounded-lg transition flex items-center gap-1.5 ${
+                abaAtiva === 'conversao'
+                  ? 'bg-gradient-to-r from-emerald-500/20 to-amber-500/20 text-emerald-300 border border-emerald-500/40 font-bold shadow-sm'
+                  : 'text-vapor-400 hover:text-emerald-300'
+              }`}
+              title="Ranking de frequência mensal, margem por serviço e gatilhos de conversão"
+            >
+              <Sparkles size={13} className="text-emerald-400" />
+              <span>Frequência & Conversão</span>
+              {totalConversaoDestaque > 0 && (
+                <span className="px-1.5 py-0.5 rounded-full text-[10px] bg-emerald-500/25 text-emerald-200 font-mono font-bold">
+                  {totalConversaoDestaque}
+                </span>
+              )}
+            </button>
+          )}
         </div>
 
         {/* Campo de Busca (visível nas abas de clientes) */}
-        {abaAtiva !== 'oportunidades' && abaAtiva !== 'garantias' && (
+        {abaAtiva !== 'oportunidades' && abaAtiva !== 'garantias' && abaAtiva !== 'conversao' && (
           <div className="relative w-full sm:w-80">
             <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 text-vapor-400" size={17} />
             <input
@@ -280,6 +305,10 @@ export const Clientes: React.FC = () => {
         <AbaOportunidadesRetorno onTotalOportunidadesChange={setTotalOportunidades} />
       ) : abaAtiva === 'garantias' ? (
         <AbaGarantias onTotalGarantiasChange={setTotalGarantias} />
+      ) : abaAtiva === 'conversao' ? (
+        <AbaFrequenciaConversao
+          onResumoChange={(r) => setTotalConversaoDestaque(r.prontosMensal + r.posEntrega)}
+        />
       ) : (
         <>
           {/* Listagem de Clientes / Skeleton / EmptyState */}

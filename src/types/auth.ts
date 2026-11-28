@@ -49,6 +49,7 @@ export interface Tenant {
   onboarding_progress?: Record<string, any> | null;
   onboarding_widget_oculto?: boolean;
   pix_chave?: string | null;
+  google_avaliacao_url?: string | null;
   sinal_ativo?: boolean;
   agendamento_online_ativo?: boolean;
   termo_responsabilidade?: string | null;

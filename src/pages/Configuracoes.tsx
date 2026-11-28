@@ -102,6 +102,11 @@ export const Configuracoes: React.FC<ConfiguracoesProps> = ({ abaInicial }) => {
   const [erroContatoOficina, setErroContatoOficina] = useState<string | null>(null);
   const [sucessoContatoOficina, setSucessoContatoOficina] = useState<string | null>(null);
 
+  // Link de Avaliação Google Maps (Pós-Entrega)
+  const [googleAvaliacaoInput, setGoogleAvaliacaoInput] = useState(tenant?.google_avaliacao_url || '');
+  const [salvandoGoogleAvaliacao, setSalvandoGoogleAvaliacao] = useState(false);
+  const [msgGoogleAvaliacao, setMsgGoogleAvaliacao] = useState<{ tipo: 'ok' | 'erro'; texto: string } | null>(null);
+
   // Estados de Alteração de E-mail de Acesso
   const [modalAlterarEmailOpen, setModalAlterarEmailOpen] = useState(false);
   const [novoEmailInput, setNovoEmailInput] = useState('');
@@ -114,8 +119,33 @@ export const Configuracoes: React.FC<ConfiguracoesProps> = ({ abaInicial }) => {
       setOficinaTelefoneInput(tenant.telefone || '');
       setOficinaCidadeInput(tenant.cidade || '');
       setOficinaUfInput(tenant.uf || '');
+      setGoogleAvaliacaoInput(tenant.google_avaliacao_url || '');
     }
   }, [tenant]);
+
+  const handleSalvarGoogleAvaliacao = async () => {
+    if (!tenant) return;
+    setMsgGoogleAvaliacao(null);
+    const urlLimpa = googleAvaliacaoInput.trim();
+    if (urlLimpa && !/^https?:\/\//i.test(urlLimpa)) {
+      setMsgGoogleAvaliacao({ tipo: 'erro', texto: 'Informe um link válido começando com https://' });
+      return;
+    }
+    setSalvandoGoogleAvaliacao(true);
+    try {
+      const { error } = await supabase
+        .from('tenants')
+        .update({ google_avaliacao_url: urlLimpa || null, updated_at: new Date().toISOString() })
+        .eq('id', tenant.id);
+      if (error) throw error;
+      await refetchTenantData();
+      setMsgGoogleAvaliacao({ tipo: 'ok', texto: 'Link do Google salvo! Já disponível no Radar de Conversão.' });
+    } catch (err: any) {
+      setMsgGoogleAvaliacao({ tipo: 'erro', texto: err.message || 'Erro ao salvar link do Google.' });
+    } finally {
+      setSalvandoGoogleAvaliacao(false);
+    }
+  };
 
   const handleAbrirModalContatoOficina = () => {
     if (!tenant) return;
@@ -1586,6 +1616,50 @@ export const Configuracoes: React.FC<ConfiguracoesProps> = ({ abaInicial }) => {
                     </Button>
                   </div>
                 </div>
+              </div>
+            )}
+
+            {/* Link de Avaliação no Google Meu Negócio (Pós-Entrega) */}
+            {isDono && (
+              <div className="pt-4 border-t border-graphite-700 flex flex-col gap-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <label className="font-sans text-[13px] text-vapor-200 font-semibold flex items-center gap-1.5">
+                    <Sparkles size={14} className="text-amber-400" />
+                    <span>Link de Avaliação no Google Maps (Pós-Entrega)</span>
+                  </label>
+                  {tenant?.google_avaliacao_url && <Badge tone="mint">Ativo</Badge>}
+                </div>
+                <p className="text-[12px] text-vapor-400">
+                  Usado no botão de 1 clique do Radar de Conversão para pedir avaliação 5 estrelas aos clientes entregues nas últimas 48h.
+                </p>
+                <div className="flex flex-col sm:flex-row gap-2">
+                  <input
+                    type="url"
+                    value={googleAvaliacaoInput}
+                    onChange={(e) => setGoogleAvaliacaoInput(e.target.value)}
+                    placeholder="https://g.page/r/sua-oficina/review"
+                    className="flex-1 px-3 py-2 bg-graphite-950 border border-graphite-600 rounded-lg text-xs text-vapor-100 placeholder:text-vapor-500 outline-none focus:border-amber-500"
+                  />
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    onClick={handleSalvarGoogleAvaliacao}
+                    disabled={salvandoGoogleAvaliacao}
+                    className="text-xs px-4 py-2 border-amber-500/40 text-amber-300 hover:bg-amber-500/10 flex items-center justify-center gap-1.5 shrink-0"
+                  >
+                    <Save size={14} />
+                    <span>{salvandoGoogleAvaliacao ? 'Salvando...' : 'Salvar Link'}</span>
+                  </Button>
+                </div>
+                {msgGoogleAvaliacao && (
+                  <p
+                    className={`text-[11px] font-medium ${
+                      msgGoogleAvaliacao.tipo === 'ok' ? 'text-emerald-400' : 'text-rose-400'
+                    }`}
+                  >
+                    {msgGoogleAvaliacao.texto}
+                  </p>
+                )}
               </div>
             )}
           </Card>
