@@ -232,6 +232,61 @@ export function analisarMargemServicosRadar(
 }
 
 export type TipoScriptWhatsappRadar = 'plano_mensal' | 'upsell_combo' | 'esfriando' | 'pos_entrega_google';
+export type TipoBeneficioOferta = 'nenhum' | 'percentual' | 'valor_fixo' | 'cortesia';
+
+export interface CalculoPrecoOferta {
+  precoBase: number;
+  precoFinal: number;
+  economiaValor: number;
+  economiaPct: number;
+  alertaMargem: string | null;
+}
+
+/**
+ * Calcula preço promocional da oferta e alerta caso o desconto corroa a margem real do serviço no DRE.
+ */
+export function calcularPrecoOferta(params: {
+  precoBase: number;
+  tipoBeneficio: TipoBeneficioOferta;
+  descontoPct?: number;
+  descontoFixo?: number;
+  margemAtualPct?: number | null;
+}): CalculoPrecoOferta {
+  const base = Math.max(0, Number(params.precoBase) || 0);
+  let economiaValor = 0;
+
+  if (params.tipoBeneficio === 'percentual') {
+    const pct = Math.min(90, Math.max(0, Number(params.descontoPct) || 0));
+    economiaValor = Number(((base * pct) / 100).toFixed(2));
+  } else if (params.tipoBeneficio === 'valor_fixo') {
+    economiaValor = Math.min(base, Math.max(0, Number(params.descontoFixo) || 0));
+  }
+
+  const precoFinal = Math.max(0, Number((base - economiaValor).toFixed(2)));
+  const economiaPct = base > 0 ? Math.round((economiaValor / base) * 100) : 0;
+
+  let alertaMargem: string | null = null;
+  if (
+    economiaPct > 0 &&
+    typeof params.margemAtualPct === 'number' &&
+    Number.isFinite(params.margemAtualPct)
+  ) {
+    const margemEstimadaPosDesconto = params.margemAtualPct - economiaPct;
+    if (margemEstimadaPosDesconto <= 15) {
+      alertaMargem = `Atenção: este serviço tem margem atual de ${params.margemAtualPct}%. Um desconto de ${economiaPct}% reduz muito o seu lucro — prefira um brinde de baixo custo ou desconto menor.`;
+    } else if (margemEstimadaPosDesconto <= 25) {
+      alertaMargem = `Margem ajustada: com ${economiaPct}% OFF a margem estimada cai de ${params.margemAtualPct}% para ~${Math.max(0, Math.round(margemEstimadaPosDesconto))}%.`;
+    }
+  }
+
+  return {
+    precoBase: base,
+    precoFinal,
+    economiaValor,
+    economiaPct,
+    alertaMargem,
+  };
+}
 
 /** Gera mensagem personalizada e humana de WhatsApp pronta para envio em 1 clique */
 export function montarMensagemWhatsappRadar(params: {
@@ -240,15 +295,64 @@ export function montarMensagemWhatsappRadar(params: {
   nomeOficina?: string | null;
   googleAvaliacaoUrl?: string | null;
   servicoSugeridoUpsell?: string | null;
+  tipoBeneficio?: TipoBeneficioOferta;
+  precoBase?: number | null;
+  precoFinal?: number | null;
+  descontoPct?: number | null;
+  descontoFixo?: number | null;
+  cortesiaTexto?: string | null;
 }): string {
-  const { tipo, cliente, nomeOficina, googleAvaliacaoUrl, servicoSugeridoUpsell } = params;
+  const {
+    tipo,
+    cliente,
+    nomeOficina,
+    googleAvaliacaoUrl,
+    servicoSugeridoUpsell,
+    tipoBeneficio = 'nenhum',
+    precoBase,
+    precoFinal,
+    descontoPct,
+    descontoFixo,
+    cortesiaTexto,
+  } = params;
+
   const primeiroNome = (cliente.cliente_nome || 'amigo').trim().split(/\s+/)[0];
   const carro = cliente.veiculo_modelo ? `o seu ${cliente.veiculo_modelo}` : 'o seu carro';
   const oficina = nomeOficina?.trim() || 'nossa estética';
-  const gastoFmt = cliente.faturamento_periodo.toLocaleString('pt-BR', {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  });
+  const fmtBRL = (val: number) =>
+    val.toLocaleString('pt-BR', {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    });
+  const gastoFmt = fmtBRL(cliente.faturamento_periodo);
+
+  const montarTrechoCondicao = (): string => {
+    const base = Number(precoBase) || 0;
+    const final = Number(precoFinal) || 0;
+
+    if (tipoBeneficio === 'percentual' && (Number(descontoPct) || 0) > 0) {
+      if (base > 0 && final >= 0 && final < base) {
+        return `com ${descontoPct}% OFF (de R$ ${fmtBRL(base)} por R$ ${fmtBRL(final)})`;
+      }
+      return `com ${descontoPct}% de desconto exclusivo`;
+    }
+
+    if (tipoBeneficio === 'valor_fixo' && (Number(descontoFixo) || 0) > 0) {
+      if (base > 0 && final >= 0 && final < base) {
+        return `com R$ ${fmtBRL(Number(descontoFixo))} de desconto (de R$ ${fmtBRL(base)} por R$ ${fmtBRL(final)})`;
+      }
+      return `com R$ ${fmtBRL(Number(descontoFixo))} de desconto exclusivo`;
+    }
+
+    if (tipoBeneficio === 'cortesia') {
+      const mimo = cortesiaTexto?.trim() || 'cristalização de para-brisa ou hidratação de plásticos';
+      return base > 0
+        ? `(R$ ${fmtBRL(base)}) levando uma cortesia de ${mimo} por nossa conta`
+        : `levando uma cortesia de ${mimo} por nossa conta`;
+    }
+
+    return base > 0 ? `(valor especial de R$ ${fmtBRL(base)})` : 'em uma condição especial';
+  };
 
   if (tipo === 'plano_mensal') {
     const usouPeriodoAtual = cliente.visitas_periodo >= 2;
@@ -256,27 +360,41 @@ export function montarMensagemWhatsappRadar(params: {
       ? cliente.visitas_periodo
       : Math.max(cliente.visitas_periodo, cliente.visitas_60d);
     const periodoTxt = usouPeriodoAtual ? 'esse mês' : 'nos últimos 60 dias';
+    const extraServico = servicoSugeridoUpsell?.trim()
+      ? ` Podemos inclusive incluir ${servicoSugeridoUpsell.trim()} ${montarTrechoCondicao()}.`
+      : '';
     return (
       `Fala ${primeiroNome}, tudo certo? Aqui é da ${oficina}! ` +
       `Vi aqui que você já cuidou d${carro} ${qtd}x ${periodoTxt}` +
       (usouPeriodoAtual && cliente.faturamento_periodo > 0 ? ` (somando R$ ${gastoFmt} no avulso). ` : '. ') +
-      `Como você é cliente frequente, queria te apresentar nosso Plano Mensal de Manutenção — você garante o carro sempre impecável pagando um valor fixo menor e ainda ganha condição VIP em serviços extras. Posso te mandar os detalhes?`
+      `Como você é cliente frequente, queria te apresentar nosso Plano Mensal de Manutenção — você garante o carro sempre impecável pagando um valor fixo menor e ainda ganha condição VIP em serviços extras.${extraServico} Posso te mandar os detalhes?`
     );
   }
 
   if (tipo === 'upsell_combo') {
-    const servicoExtra = servicoSugeridoUpsell?.trim() || 'um pacote completo de proteção e higienização';
+    const servicoAlvo = servicoSugeridoUpsell?.trim() || 'um pacote completo de proteção e higienização';
+    const trechoCondicao = montarTrechoCondicao();
     return (
       `Oi ${primeiroNome}, tudo bem? Aqui é da ${oficina}! ` +
-      `Obrigado por trazer ${carro} recentemente. Na sua próxima visita, montei uma condição especial combinando sua manutenção com ${servicoExtra} num valor bem abaixo do avulso para manter o resultado por muito mais tempo. Quer que eu te passe o valor pro seu carro?`
+      `Lembrei d${carro} da sua última visita — pelo que vimos nele, fazer ${servicoAlvo} agora vai deixar o resultado muito superior e proteger por muito mais tempo. ` +
+      `Consigo liberar pra você ${trechoCondicao} agendando nos próximos dias. Quer reservar um horário?`
     );
   }
 
   if (tipo === 'esfriando') {
+    const servicoAlvo = servicoSugeridoUpsell?.trim();
+    const mimo = cortesiaTexto?.trim() || 'cristalização de para-brisa ou hidratação de plásticos';
+    if (servicoAlvo && tipoBeneficio !== 'nenhum') {
+      return (
+        `Fala ${primeiroNome}, tudo joia? Aqui é da ${oficina}! ` +
+        `Notei que já faz ${cliente.dias_sem_voltar} dias desde a última vez que cuidamos d${carro} por aqui. ` +
+        `Pra te receber de volta essa semana, consigo liberar ${servicoAlvo} ${montarTrechoCondicao()}. Qual dia fica melhor pra você?`
+      );
+    }
     return (
       `Fala ${primeiroNome}, tudo joia? Aqui é da ${oficina}! ` +
       `Notei que já faz ${cliente.dias_sem_voltar} dias desde a última vez que cuidamos d${carro} por aqui. ` +
-      `Se quiser agendar essa semana, reservo um horário tranquilo pra você e ainda coloco uma cortesia especial de acabamento (cristalização de para-brisa ou hidratação de plásticos) por nossa conta. Qual dia fica melhor?`
+      `Se quiser agendar essa semana, reservo um horário tranquilo pra você e ainda coloco uma cortesia especial (${mimo}) por nossa conta. Qual dia fica melhor?`
     );
   }
 

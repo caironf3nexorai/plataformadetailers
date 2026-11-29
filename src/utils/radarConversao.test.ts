@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   calcularPeriodoRadar,
+  calcularPrecoOferta,
   filtrarEOrdenarClientesRadar,
   analisarMargemServicosRadar,
   montarMensagemWhatsappRadar,
@@ -125,5 +126,33 @@ describe('radarConversao', () => {
       googleAvaliacaoUrl: 'https://g.page/r/studiobrilho/review',
     });
     expect(msgGoogle).toContain('https://g.page/r/studiobrilho/review');
+  });
+
+  it('calcula preco promocional, alerta de margem e gera mensagem de upsell com De/Por', () => {
+    const calc = calcularPrecoOferta({
+      precoBase: 400,
+      tipoBeneficio: 'percentual',
+      descontoPct: 15,
+      margemAtualPct: 28,
+    });
+    expect(calc.precoFinal).toBe(340);
+    expect(calc.economiaValor).toBe(60);
+    expect(calc.economiaPct).toBe(15);
+    expect(calc.alertaMargem).toContain('Atenção');
+
+    const msg = montarMensagemWhatsappRadar({
+      tipo: 'upsell_combo',
+      cliente: clienteBase(),
+      nomeOficina: 'Studio Brilho',
+      servicoSugeridoUpsell: 'Polimento de Faróis',
+      tipoBeneficio: 'percentual',
+      precoBase: 400,
+      precoFinal: 340,
+      descontoPct: 15,
+    });
+    expect(msg).toContain('Polimento de Faróis');
+    expect(msg).toContain('15% OFF');
+    expect(msg).toContain('400,00');
+    expect(msg).toContain('340,00');
   });
 });

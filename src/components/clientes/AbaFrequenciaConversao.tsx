@@ -29,8 +29,11 @@ import { Card } from '../ui/Card';
 import { Badge } from '../ui/Badge';
 import { Button } from '../ui/Button';
 import { BloqueioRecursoPlano } from '../planos/BloqueioRecursoPlano';
+import {
+  ModalOfertaWhatsappRadar,
+  type ServicoCatalogoRadar,
+} from './ModalOfertaWhatsappRadar';
 import { formatarMoeda } from '../../utils/formatters';
-import { montarLinkWhatsapp } from '../../utils/whatsapp';
 import {
   type ClienteRadarConversao,
   type OrdenacaoRadar,
@@ -41,7 +44,6 @@ import {
   analisarMargemServicosRadar,
   calcularPeriodoRadar,
   filtrarEOrdenarClientesRadar,
-  montarMensagemWhatsappRadar,
 } from '../../utils/radarConversao';
 
 interface AbaFrequenciaConversaoProps {
@@ -64,7 +66,12 @@ export const AbaFrequenciaConversao: React.FC<AbaFrequenciaConversaoProps> = ({ 
   const [busca, setBusca] = useState('');
   const [loading, setLoading] = useState(true);
   const [dados, setDados] = useState<RadarConversaoResponse | null>(null);
+  const [servicosCatalogo, setServicosCatalogo] = useState<ServicoCatalogoRadar[]>([]);
   const [contatadosHoje, setContatadosHoje] = useState<Record<string, boolean>>({});
+  const [modalOfertaState, setModalOfertaState] = useState<{
+    cliente: ClienteRadarConversao;
+    tipoInicial: TipoScriptWhatsappRadar;
+  } | null>(null);
 
   // Edição rápida do link de Avaliação Google Maps
   const [editandoGoogleUrl, setEditandoGoogleUrl] = useState(false);
@@ -76,15 +83,24 @@ export const AbaFrequenciaConversao: React.FC<AbaFrequenciaConversaoProps> = ({ 
     setLoading(true);
     try {
       const { inicio, fim } = calcularPeriodoRadar(periodo);
-      const { data, error } = await supabase.rpc('obter_radar_conversao_clientes', {
-        p_tenant: tenant.id,
-        p_inicio: inicio,
-        p_fim: fim,
-      });
+      const [{ data, error }, { data: servsData }] = await Promise.all([
+        supabase.rpc('obter_radar_conversao_clientes', {
+          p_tenant: tenant.id,
+          p_inicio: inicio,
+          p_fim: fim,
+        }),
+        supabase
+          .from('servicos')
+          .select('id, nome, grupo, servico_precos(categoria_id, preco_base)')
+          .eq('tenant_id', tenant.id)
+          .eq('ativo', true)
+          .order('nome', { ascending: true }),
+      ]);
 
       if (error) throw error;
       const parsed = data as RadarConversaoResponse;
       setDados(parsed);
+      setServicosCatalogo((servsData as ServicoCatalogoRadar[]) || []);
       setGoogleUrlInput(parsed?.google_avaliacao_url || tenant.google_avaliacao_url || '');
 
       if (onResumoChange && parsed?.resumo) {
@@ -167,23 +183,10 @@ export const AbaFrequenciaConversao: React.FC<AbaFrequenciaConversaoProps> = ({ 
     }
 
     const tipo = tipoOverride || resolverTipoScript(cli);
-    const msg = montarMensagemWhatsappRadar({
-      tipo,
+    setModalOfertaState({
       cliente: cli,
-      nomeOficina: dados?.tenant_nome || tenant?.nome,
-      googleAvaliacaoUrl: dados?.google_avaliacao_url || tenant?.google_avaliacao_url,
-      servicoSugeridoUpsell:
-        insightMargem.joiaEscondida?.servico_nome || insightMargem.servicoMaisLucrativoHora?.servico_nome,
+      tipoInicial: tipo,
     });
-
-    const link = montarLinkWhatsapp(cli.cliente_telefone, msg);
-    if (!link) {
-      showError('Telefone inválido para abrir o WhatsApp.');
-      return;
-    }
-
-    setContatadosHoje((prev) => ({ ...prev, [cli.cliente_id]: true }));
-    window.open(link, '_blank');
   };
 
   const handleSalvarGoogleUrl = async () => {
@@ -803,6 +806,23 @@ export const AbaFrequenciaConversao: React.FC<AbaFrequenciaConversaoProps> = ({ 
           </div>
         )}
       </Card>
+
+      <ModalOfertaWhatsappRadar
+        isOpen={Boolean(modalOfertaState)}
+        onClose={() => setModalOfertaState(null)}
+        cliente={modalOfertaState?.cliente || null}
+        tipoInicial={modalOfertaState?.tipoInicial || 'upsell_combo'}
+        nomeOficina={dados?.tenant_nome || tenant?.nome}
+        googleAvaliacaoUrl={googleUrlAtiva}
+        servicosCatalogo={servicosCatalogo}
+        servicosRentabilidade={dados?.servicos || []}
+        servicoSugeridoInicialId={
+          insightMargem.joiaEscondida?.servico_id || insightMargem.servicoMaisLucrativoHora?.servico_id || null
+        }
+        onEnviado={(clienteId) =>
+          setContatadosHoje((prev) => ({ ...prev, [clienteId]: true }))
+        }
+      />
     </div>
   );
 };
