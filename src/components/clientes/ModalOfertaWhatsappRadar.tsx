@@ -1,16 +1,12 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   MessageCircle,
-  Sparkles,
   Copy,
   Check,
   AlertTriangle,
   RotateCcw,
-  Car,
-  Tag,
+  SlidersHorizontal,
   Gift,
-  Percent,
-  DollarSign,
 } from 'lucide-react';
 import { Modal } from '../ui/Modal';
 import { Button } from '../ui/Button';
@@ -71,12 +67,12 @@ export const ModalOfertaWhatsappRadar: React.FC<ModalOfertaWhatsappRadarProps> =
   const [tipoBeneficio, setTipoBeneficio] = useState<TipoBeneficioOferta>('percentual');
   const [descontoPct, setDescontoPct] = useState<number>(15);
   const [descontoFixoInput, setDescontoFixoInput] = useState<string>('30');
-  const [cortesiaTexto, setCortesiaTexto] = useState<string>('cristalização de para-brisa ou hidratação de plásticos');
+  const [cortesiaTexto, setCortesiaTexto] = useState<string>('cristalização de para-brisa');
+  const [mostrarAjusteFino, setMostrarAjusteFino] = useState<boolean>(false);
   const [mensagemCustom, setMensagemCustom] = useState<string>('');
   const [editouManualmente, setEditouManualmente] = useState<boolean>(false);
   const [copiado, setCopiado] = useState<boolean>(false);
 
-  // Mapa rápido de lucro/hora e margem do DRE por servico_id
   const rentabilidadePorId = useMemo(() => {
     const mapa = new Map<string, ServicoRentabilidadeRadar>();
     for (const r of servicosRentabilidade) {
@@ -85,7 +81,6 @@ export const ModalOfertaWhatsappRadar: React.FC<ModalOfertaWhatsappRadarProps> =
     return mapa;
   }, [servicosRentabilidade]);
 
-  // Ordena serviços colocando os de maior lucro/hora (Joias 💎) no topo
   const servicosOrdenados = useMemo(() => {
     return [...servicosCatalogo].sort((a, b) => {
       const ra = rentabilidadePorId.get(a.id)?.lucro_por_hora ?? -1;
@@ -105,15 +100,14 @@ export const ModalOfertaWhatsappRadar: React.FC<ModalOfertaWhatsappRadarProps> =
     return primeiroValido?.preco_base != null ? Number(primeiroValido.preco_base) : 0;
   };
 
-  // Inicializa o modal quando abrir para um cliente
   useEffect(() => {
     if (!isOpen || !cliente) return;
 
     setTipoAbordagem(tipoInicial);
     setEditouManualmente(false);
+    setMostrarAjusteFino(false);
     setCopiado(false);
 
-    // Benefício padrão inteligente conforme a abordagem
     if (tipoInicial === 'esfriando') {
       setTipoBeneficio('cortesia');
     } else if (tipoInicial === 'upsell_combo') {
@@ -129,7 +123,6 @@ export const ModalOfertaWhatsappRadar: React.FC<ModalOfertaWhatsappRadarProps> =
         : '';
     setServicoId(idInicial);
 
-    // Busca a categoria do veículo principal para puxar o preço exato da tabela do porte do carro
     let ativo = true;
     const buscarCategoria = async () => {
       let catId: string | null = null;
@@ -175,6 +168,7 @@ export const ModalOfertaWhatsappRadar: React.FC<ModalOfertaWhatsappRadarProps> =
       setTipoBeneficio('percentual');
       setDescontoPct(15);
     }
+    setEditouManualmente(false);
   };
 
   const precoBaseNum = Number(String(precoBaseInput).replace(',', '.')) || 0;
@@ -227,7 +221,13 @@ export const ModalOfertaWhatsappRadar: React.FC<ModalOfertaWhatsappRadarProps> =
 
   if (!cliente) return null;
 
+  const primeiroNome = (cliente.cliente_nome || 'Cliente').trim().split(/\s+/)[0];
+  const tituloCurto = cliente.veiculo_modelo
+    ? `${primeiroNome} • ${cliente.veiculo_modelo}`
+    : cliente.cliente_nome;
+
   const textoFinal = editouManualmente ? mensagemCustom : mensagemAutomatica;
+  const exibirControlesOferta = tipoAbordagem !== 'pos_entrega_google';
 
   const handleCopiar = async () => {
     try {
@@ -255,181 +255,113 @@ export const ModalOfertaWhatsappRadar: React.FC<ModalOfertaWhatsappRadarProps> =
     onClose();
   };
 
-  const exibirControlesOferta = tipoAbordagem !== 'pos_entrega_google';
-
   return (
     <Modal
       isOpen={isOpen}
       onClose={onClose}
-      title="Montar Oferta & Enviar no WhatsApp"
-      icon={<MessageCircle size={19} className="text-emerald-400" />}
-      maxWidth="xl"
+      title={tituloCurto}
+      icon={<MessageCircle size={18} className="text-emerald-400" />}
+      maxWidth="lg"
     >
-      <div className="flex flex-col gap-4 py-1">
-        {/* Resumo do Cliente & Veículo */}
-        <div className="p-3 rounded-xl bg-graphite-950 border border-graphite-800 flex flex-wrap items-center justify-between gap-2 text-xs">
-          <div className="flex items-center gap-2 flex-wrap">
-            <span className="font-bold text-vapor-100">{cliente.cliente_nome}</span>
-            {cliente.veiculo_modelo && (
-              <span className="text-vapor-300 flex items-center gap-1">
-                <Car size={13} className="text-amber-400" />
-                {cliente.veiculo_modelo}
-                {cliente.veiculo_placa ? ` (${cliente.veiculo_placa})` : ''}
-              </span>
-            )}
-          </div>
-          <span className="font-mono text-[11px] text-vapor-400">
-            {cliente.visitas_periodo}x no período • {formatarMoeda(cliente.faturamento_periodo)}
-          </span>
+      <div className="flex flex-col gap-3.5">
+        {/* Abas compactas de objetivo (1 linha, sem rótulo redundante) */}
+        <div className="grid grid-cols-4 gap-1 bg-graphite-950 p-1 rounded-xl border border-graphite-800">
+          {(
+            [
+              { id: 'upsell_combo', label: 'Serviço' },
+              { id: 'plano_mensal', label: 'Mensal' },
+              { id: 'esfriando', label: 'Resgate' },
+              { id: 'pos_entrega_google', label: 'Google' },
+            ] as Array<{ id: TipoScriptWhatsappRadar; label: string }>
+          ).map((op) => (
+            <button
+              key={op.id}
+              type="button"
+              onClick={() => {
+                setTipoAbordagem(op.id);
+                setEditouManualmente(false);
+              }}
+              className={`py-1.5 px-2 rounded-lg text-xs font-semibold transition cursor-pointer ${
+                tipoAbordagem === op.id
+                  ? 'bg-amber-500 text-graphite-950 font-bold shadow-sm'
+                  : 'text-vapor-400 hover:text-vapor-100'
+              }`}
+            >
+              {op.label}
+            </button>
+          ))}
         </div>
 
-        {/* 1. Tipo de Abordagem */}
-        <div className="space-y-1.5">
-          <label className="text-[11px] font-mono font-bold uppercase tracking-wider text-vapor-300">
-            1. Objetivo da Mensagem
-          </label>
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-            {(
-              [
-                { id: 'upsell_combo', label: 'Oferta de Serviço' },
-                { id: 'plano_mensal', label: 'Plano Mensal' },
-                { id: 'esfriando', label: 'Resgatar Cliente' },
-                { id: 'pos_entrega_google', label: 'Pós-Entrega Google' },
-              ] as Array<{ id: TipoScriptWhatsappRadar; label: string }>
-            ).map((op) => (
-              <button
-                key={op.id}
-                type="button"
-                onClick={() => {
-                  setTipoAbordagem(op.id);
-                  setEditouManualmente(false);
-                }}
-                className={`px-2.5 py-2 rounded-lg border text-xs font-semibold transition cursor-pointer ${
-                  tipoAbordagem === op.id
-                    ? 'bg-amber-500/20 border-amber-500 text-amber-300 font-bold'
-                    : 'bg-graphite-900 border-graphite-700 text-vapor-300 hover:border-graphite-600'
-                }`}
-              >
-                {op.label}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        {/* 2. Serviço específico mapeado + Desconto / Incentivo */}
+        {/* Bloco único e limpo: Serviço + Incentivo */}
         {exibirControlesOferta && (
-          <div className="p-3.5 rounded-xl bg-graphite-900/70 border border-graphite-800 space-y-3.5">
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              <div className="sm:col-span-2 flex flex-col gap-1.5">
-                <label className="text-[11px] font-mono font-bold uppercase tracking-wider text-vapor-300 flex items-center gap-1.5">
-                  <Tag size={12} className="text-amber-400" />
-                  2. Serviço que este veículo precisa (opcional)
-                </label>
-                <select
-                  value={servicoId}
-                  onChange={(e) => {
-                    handleTrocarServico(e.target.value);
-                    setEditouManualmente(false);
-                  }}
-                  className="min-h-[40px] px-3 bg-graphite-950 border border-graphite-700 rounded-lg text-xs text-vapor-100 outline-none focus:border-amber-500 cursor-pointer"
-                >
-                  <option value="">Sem serviço específico (mensagem geral)</option>
-                  {servicosOrdenados.map((srv) => {
-                    const rent = rentabilidadePorId.get(srv.id);
-                    const precoCat = resolverPrecoServico(srv, categoriaVeiculoId);
-                    const seloLucro =
-                      rent && rent.lucro_por_hora > 0
-                        ? ` • 💎 ${formatarMoeda(rent.lucro_por_hora)}/h (${rent.margem_percentual}%)`
-                        : '';
-                    const precoTxt = precoCat > 0 ? ` — ${formatarMoeda(precoCat)}` : '';
-                    return (
-                      <option key={srv.id} value={srv.id}>
-                        {srv.nome}
-                        {precoTxt}
-                        {seloLucro}
-                      </option>
-                    );
-                  })}
-                </select>
-              </div>
+          <div className="p-3 rounded-xl bg-graphite-950/80 border border-graphite-800 space-y-2.5">
+            <select
+              value={servicoId}
+              onChange={(e) => handleTrocarServico(e.target.value)}
+              className="w-full h-10 px-3 bg-graphite-900 border border-graphite-700 rounded-lg text-xs font-medium text-vapor-100 outline-none focus:border-amber-500 cursor-pointer"
+            >
+              <option value="">Mensagem geral (sem serviço específico)</option>
+              {servicosOrdenados.map((srv) => {
+                const rent = rentabilidadePorId.get(srv.id);
+                const precoCat = resolverPrecoServico(srv, categoriaVeiculoId);
+                const diamante = rent && rent.lucro_por_hora > 0 ? '💎 ' : '';
+                const precoTxt = precoCat > 0 ? ` — ${formatarMoeda(precoCat)}` : '';
+                return (
+                  <option key={srv.id} value={srv.id}>
+                    {diamante}
+                    {srv.nome}
+                    {precoTxt}
+                  </option>
+                );
+              })}
+            </select>
 
-              <div className="flex flex-col gap-1.5">
-                <label className="text-[11px] font-mono font-bold uppercase tracking-wider text-vapor-300">
-                  Preço Base (R$)
-                </label>
-                <input
-                  type="number"
-                  min={0}
-                  step="0.01"
-                  value={precoBaseInput}
-                  onChange={(e) => {
-                    setPrecoBaseInput(e.target.value);
-                    setEditouManualmente(false);
-                  }}
-                  placeholder="Ex: 350"
-                  className="min-h-[40px] px-3 bg-graphite-950 border border-graphite-700 rounded-lg text-xs font-mono text-vapor-100 outline-none focus:border-amber-500"
-                />
-              </div>
-            </div>
-
-            {/* 3. Incentivo / Desconto */}
-            <div className="space-y-2">
-              <label className="text-[11px] font-mono font-bold uppercase tracking-wider text-vapor-300 flex items-center gap-1.5">
-                <Sparkles size={12} className="text-emerald-400" />
-                3. Incentivo / Desconto
-              </label>
-
-              <div className="flex flex-wrap items-center gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setTipoBeneficio('nenhum');
-                    setEditouManualmente(false);
-                  }}
-                  className={`px-2.5 py-1.5 rounded-lg border text-xs font-semibold cursor-pointer ${
-                    tipoBeneficio === 'nenhum'
-                      ? 'bg-graphite-700 border-vapor-400 text-white'
-                      : 'bg-graphite-950 border-graphite-700 text-vapor-400 hover:text-vapor-200'
-                  }`}
-                >
-                  Sem desconto
-                </button>
-
-                {[10, 15, 20].map((pct) => (
+            {/* Chips em 1 única linha + link discreto para personalizar */}
+            <div className="flex items-center justify-between gap-2 flex-wrap">
+              <div className="flex items-center gap-1.5 flex-wrap">
+                {[
+                  { label: 'Normal', ativo: tipoBeneficio === 'nenhum', onClick: () => setTipoBeneficio('nenhum') },
+                  {
+                    label: '10%',
+                    ativo: tipoBeneficio === 'percentual' && descontoPct === 10,
+                    onClick: () => {
+                      setTipoBeneficio('percentual');
+                      setDescontoPct(10);
+                    },
+                  },
+                  {
+                    label: '15%',
+                    ativo: tipoBeneficio === 'percentual' && descontoPct === 15,
+                    onClick: () => {
+                      setTipoBeneficio('percentual');
+                      setDescontoPct(15);
+                    },
+                  },
+                  {
+                    label: '20%',
+                    ativo: tipoBeneficio === 'percentual' && descontoPct === 20,
+                    onClick: () => {
+                      setTipoBeneficio('percentual');
+                      setDescontoPct(20);
+                    },
+                  },
+                ].map((chip) => (
                   <button
-                    key={pct}
+                    key={chip.label}
                     type="button"
                     onClick={() => {
-                      setTipoBeneficio('percentual');
-                      setDescontoPct(pct);
+                      chip.onClick();
                       setEditouManualmente(false);
                     }}
-                    className={`px-2.5 py-1.5 rounded-lg border text-xs font-bold font-mono cursor-pointer flex items-center gap-1 ${
-                      tipoBeneficio === 'percentual' && descontoPct === pct
+                    className={`px-2.5 py-1 rounded-lg border text-xs font-bold transition cursor-pointer ${
+                      chip.ativo
                         ? 'bg-emerald-500/20 border-emerald-400 text-emerald-300'
-                        : 'bg-graphite-950 border-graphite-700 text-vapor-300 hover:border-emerald-500/40'
+                        : 'bg-graphite-900 border-graphite-700 text-vapor-300 hover:border-graphite-600'
                     }`}
                   >
-                    <Percent size={11} />
-                    {pct}% OFF
+                    {chip.label}
                   </button>
                 ))}
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    setTipoBeneficio('valor_fixo');
-                    setEditouManualmente(false);
-                  }}
-                  className={`px-2.5 py-1.5 rounded-lg border text-xs font-semibold cursor-pointer flex items-center gap-1 ${
-                    tipoBeneficio === 'valor_fixo'
-                      ? 'bg-emerald-500/20 border-emerald-400 text-emerald-300'
-                      : 'bg-graphite-950 border-graphite-700 text-vapor-300 hover:border-emerald-500/40'
-                  }`}
-                >
-                  <DollarSign size={11} />
-                  R$ OFF
-                </button>
 
                 <button
                   type="button"
@@ -437,102 +369,123 @@ export const ModalOfertaWhatsappRadar: React.FC<ModalOfertaWhatsappRadarProps> =
                     setTipoBeneficio('cortesia');
                     setEditouManualmente(false);
                   }}
-                  className={`px-2.5 py-1.5 rounded-lg border text-xs font-semibold cursor-pointer flex items-center gap-1 ${
+                  className={`px-2.5 py-1 rounded-lg border text-xs font-semibold flex items-center gap-1 transition cursor-pointer ${
                     tipoBeneficio === 'cortesia'
                       ? 'bg-cyan-500/20 border-cyan-400 text-cyan-200'
-                      : 'bg-graphite-950 border-graphite-700 text-vapor-300 hover:border-cyan-500/40'
+                      : 'bg-graphite-900 border-graphite-700 text-vapor-300 hover:border-graphite-600'
                   }`}
                 >
-                  <Gift size={11} />
-                  Cortesia / Mimo
+                  <Gift size={12} />
+                  Brinde
                 </button>
               </div>
 
-              {/* Inputs finos conforme o tipo de benefício */}
-              {tipoBeneficio === 'percentual' && (
-                <div className="flex items-center gap-2 pt-1">
-                  <span className="text-[11px] text-vapor-400">Ajustar %:</span>
+              <button
+                type="button"
+                onClick={() => setMostrarAjusteFino((v) => !v)}
+                className="text-[11px] text-vapor-400 hover:text-amber-300 flex items-center gap-1 cursor-pointer"
+              >
+                <SlidersHorizontal size={11} />
+                <span>{mostrarAjusteFino ? 'Ocultar' : 'Personalizar'}</span>
+              </button>
+            </div>
+
+            {/* Campo simples do brinde quando selecionado */}
+            {tipoBeneficio === 'cortesia' && (
+              <input
+                type="text"
+                value={cortesiaTexto}
+                onChange={(e) => {
+                  setCortesiaTexto(e.target.value);
+                  setEditouManualmente(false);
+                }}
+                placeholder="Qual brinde? Ex: cristalização de para-brisa"
+                className="w-full px-3 py-1.5 bg-graphite-900 border border-graphite-700 rounded-lg text-xs text-vapor-100 outline-none focus:border-cyan-400"
+              />
+            )}
+
+            {/* Ajuste fino sob demanda (escondido por padrão para não poluir!) */}
+            {mostrarAjusteFino && (
+              <div className="grid grid-cols-3 gap-2 pt-1.5 border-t border-graphite-800">
+                <div className="flex flex-col gap-1">
+                  <span className="text-[10px] text-vapor-400">Preço base (R$)</span>
                   <input
                     type="number"
-                    min={1}
-                    max={90}
-                    value={descontoPct}
+                    min={0}
+                    step="0.01"
+                    value={precoBaseInput}
                     onChange={(e) => {
+                      setPrecoBaseInput(e.target.value);
+                      setEditouManualmente(false);
+                    }}
+                    className="px-2 py-1.5 bg-graphite-900 border border-graphite-700 rounded-lg text-xs font-mono text-vapor-100 outline-none focus:border-amber-500"
+                  />
+                </div>
+                <div className="flex flex-col gap-1">
+                  <span className="text-[10px] text-vapor-400">Outro % OFF</span>
+                  <input
+                    type="number"
+                    min={0}
+                    max={90}
+                    value={tipoBeneficio === 'percentual' ? descontoPct : ''}
+                    placeholder="%"
+                    onChange={(e) => {
+                      setTipoBeneficio('percentual');
                       setDescontoPct(Math.max(0, Math.min(90, Number(e.target.value) || 0)));
                       setEditouManualmente(false);
                     }}
-                    className="w-20 px-2.5 py-1.5 bg-graphite-950 border border-graphite-700 rounded-lg text-xs font-mono text-vapor-100 outline-none focus:border-emerald-500"
+                    className="px-2 py-1.5 bg-graphite-900 border border-graphite-700 rounded-lg text-xs font-mono text-vapor-100 outline-none focus:border-emerald-500"
                   />
-                  <span className="text-[11px] text-vapor-400">% de desconto</span>
                 </div>
-              )}
-
-              {tipoBeneficio === 'valor_fixo' && (
-                <div className="flex items-center gap-2 pt-1">
-                  <span className="text-[11px] text-vapor-400">Desconto de R$:</span>
+                <div className="flex flex-col gap-1">
+                  <span className="text-[10px] text-vapor-400">Ou R$ OFF</span>
                   <input
                     type="number"
-                    min={1}
+                    min={0}
                     step="1"
-                    value={descontoFixoInput}
+                    value={tipoBeneficio === 'valor_fixo' ? descontoFixoInput : ''}
+                    placeholder="R$"
                     onChange={(e) => {
+                      setTipoBeneficio('valor_fixo');
                       setDescontoFixoInput(e.target.value);
                       setEditouManualmente(false);
                     }}
-                    className="w-28 px-2.5 py-1.5 bg-graphite-950 border border-graphite-700 rounded-lg text-xs font-mono text-vapor-100 outline-none focus:border-emerald-500"
+                    className="px-2 py-1.5 bg-graphite-900 border border-graphite-700 rounded-lg text-xs font-mono text-vapor-100 outline-none focus:border-emerald-500"
                   />
                 </div>
-              )}
+              </div>
+            )}
 
-              {tipoBeneficio === 'cortesia' && (
-                <div className="flex flex-col gap-1 pt-1">
-                  <span className="text-[11px] text-vapor-400">Qual mimo/cortesia oferecer?</span>
-                  <input
-                    type="text"
-                    value={cortesiaTexto}
-                    onChange={(e) => {
-                      setCortesiaTexto(e.target.value);
-                      setEditouManualmente(false);
-                    }}
-                    placeholder="Ex: cristalização de para-brisa ou hidratação de plásticos"
-                    className="w-full px-3 py-2 bg-graphite-950 border border-graphite-700 rounded-lg text-xs text-vapor-100 outline-none focus:border-cyan-400"
-                  />
-                </div>
-              )}
-
-              {/* Preview financeiro De / Por + Alerta de Margem */}
-              {calculoOferta.precoBase > 0 && calculoOferta.economiaValor > 0 && (
-                <div className="p-2.5 rounded-lg bg-emerald-500/10 border border-emerald-500/30 flex flex-wrap items-center justify-between gap-2 text-xs">
-                  <div className="font-mono">
-                    <span className="text-vapor-400 line-through mr-2">
-                      {formatarMoeda(calculoOferta.precoBase)}
-                    </span>
-                    <strong className="text-emerald-300 text-sm">
-                      {formatarMoeda(calculoOferta.precoFinal)}
-                    </strong>
-                  </div>
-                  <span className="text-[11px] font-semibold text-emerald-300">
-                    Economia de {formatarMoeda(calculoOferta.economiaValor)} ({calculoOferta.economiaPct}% OFF)
+            {/* Linha compacta de preço final (só quando houver desconto) */}
+            {calculoOferta.precoBase > 0 && calculoOferta.economiaValor > 0 && (
+              <div className="flex items-center justify-between text-xs pt-1 border-t border-graphite-800/80">
+                <span className="font-mono">
+                  <span className="text-vapor-500 line-through mr-1.5">
+                    {formatarMoeda(calculoOferta.precoBase)}
                   </span>
-                </div>
-              )}
+                  <strong className="text-emerald-300">
+                    {formatarMoeda(calculoOferta.precoFinal)}
+                  </strong>
+                </span>
+                <span className="text-[11px] font-semibold text-emerald-400">
+                  -{formatarMoeda(calculoOferta.economiaValor)} ({calculoOferta.economiaPct}% OFF)
+                </span>
+              </div>
+            )}
 
-              {calculoOferta.alertaMargem && (
-                <div className="p-2.5 rounded-lg bg-amber-500/10 border border-amber-500/30 text-[11px] text-amber-200 flex items-start gap-2">
-                  <AlertTriangle size={14} className="text-amber-400 shrink-0 mt-0.5" />
-                  <span>{calculoOferta.alertaMargem}</span>
-                </div>
-              )}
-            </div>
+            {calculoOferta.alertaMargem && (
+              <div className="p-2 rounded-lg bg-amber-500/10 border border-amber-500/30 text-[11px] text-amber-200 flex items-start gap-1.5">
+                <AlertTriangle size={13} className="text-amber-400 shrink-0 mt-0.5" />
+                <span>{calculoOferta.alertaMargem}</span>
+              </div>
+            )}
           </div>
         )}
 
-        {/* 4. Preview editável da mensagem */}
-        <div className="space-y-1.5">
+        {/* Balão de mensagem editável */}
+        <div className="space-y-1">
           <div className="flex items-center justify-between">
-            <label className="text-[11px] font-mono font-bold uppercase tracking-wider text-vapor-300">
-              {exibirControlesOferta ? '4. Mensagem Pronta (pode ajustar se quiser)' : '2. Mensagem Pronta (pode ajustar se quiser)'}
-            </label>
+            <span className="text-[11px] text-vapor-400">Mensagem pronta (toque para editar):</span>
             {editouManualmente && (
               <button
                 type="button"
@@ -543,7 +496,7 @@ export const ModalOfertaWhatsappRadar: React.FC<ModalOfertaWhatsappRadarProps> =
                 className="text-[11px] text-amber-400 hover:text-amber-300 flex items-center gap-1 cursor-pointer"
               >
                 <RotateCcw size={11} />
-                Restaurar automático
+                Restaurar
               </button>
             )}
           </div>
@@ -554,33 +507,31 @@ export const ModalOfertaWhatsappRadar: React.FC<ModalOfertaWhatsappRadarProps> =
               setEditouManualmente(true);
               setMensagemCustom(e.target.value);
             }}
-            className="w-full p-3 bg-graphite-950 border border-graphite-700 rounded-xl text-xs text-vapor-100 leading-relaxed outline-none focus:border-emerald-500 resize-none"
+            className="w-full p-3 bg-emerald-950/20 border border-emerald-500/30 rounded-xl text-xs text-vapor-100 leading-relaxed outline-none focus:border-emerald-400 resize-none"
           />
         </div>
 
-        {/* Rodapé de ações */}
-        <div className="flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-end gap-2.5 pt-2 border-t border-graphite-800">
-          <Button type="button" variant="ghost" onClick={onClose} className="text-xs">
-            Cancelar
-          </Button>
+        {/* Rodapé limpo: Copiar + Enviar no WhatsApp */}
+        <div className="flex items-center gap-2 pt-1">
           <Button
             type="button"
             variant="secondary"
             onClick={handleCopiar}
-            className="text-xs flex items-center justify-center gap-1.5"
+            className="text-xs px-3.5 py-2.5 flex items-center gap-1.5 shrink-0"
+            title="Copiar mensagem"
           >
             {copiado ? <Check size={14} className="text-emerald-400" /> : <Copy size={14} />}
-            <span>{copiado ? 'Copiado!' : 'Copiar Texto'}</span>
+            <span>{copiado ? 'Copiado' : 'Copiar'}</span>
           </Button>
           <Button
             type="button"
             variant="primary"
             onClick={handleAbrirWhatsapp}
             disabled={!cliente.cliente_telefone}
-            className="bg-emerald-500 hover:bg-emerald-400 text-graphite-950 font-bold text-xs px-5 flex items-center justify-center gap-2"
+            className="flex-1 bg-emerald-500 hover:bg-emerald-400 text-graphite-950 font-bold text-xs py-2.5 flex items-center justify-center gap-2"
           >
             <MessageCircle size={15} />
-            <span>Abrir no WhatsApp</span>
+            <span>Enviar no WhatsApp</span>
           </Button>
         </div>
       </div>
