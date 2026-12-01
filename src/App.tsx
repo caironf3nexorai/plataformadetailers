@@ -40,6 +40,7 @@ const DetalheOrcamento = lazyWithRetry(() => import('./pages/orcamentos/DetalheO
 const OrcamentoPublico = lazyWithRetry(() => import('./pages/OrcamentoPublico').then(m => ({ default: m.OrcamentoPublico })));
 const Estoque = lazyWithRetry(() => import('./pages/Estoque').then(m => ({ default: m.Estoque })));
 const Financeiro = lazyWithRetry(() => import('./pages/Financeiro').then(m => ({ default: m.Financeiro })));
+const CaixaGeral = lazyWithRetry(() => import('./pages/financeiro/CaixaGeral').then(m => ({ default: m.CaixaGeral })));
 const ContasReceber = lazyWithRetry(() => import('./pages/financeiro/ContasReceber').then(m => ({ default: m.ContasReceber })));
 const DespesasFinanceiro = lazyWithRetry(() => import('./pages/financeiro/DespesasFinanceiro').then(m => ({ default: m.DespesasFinanceiro })));
 const ConfigFormasPagamento = lazyWithRetry(() => import('./pages/financeiro/ConfigFormasPagamento').then(m => ({ default: m.ConfigFormasPagamento })));
@@ -199,6 +200,7 @@ function App() {
                   <Route path="orcamentos/:id" element={<DetalheOrcamento />} />
                   <Route path="estoque" element={<Estoque />} />
                   <Route path="financeiro" element={<Financeiro />} />
+                  <Route path="financeiro/caixa" element={<CaixaGeral />} />
                   <Route path="financeiro/contas-a-receber" element={<ContasReceber />} />
                   <Route path="financeiro/despesas" element={<DespesasFinanceiro />} />
                   <Route path="financeiro/contas" element={<Navigate to="/financeiro/despesas" replace />} />

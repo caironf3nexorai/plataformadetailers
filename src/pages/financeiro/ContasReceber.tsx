@@ -23,9 +23,11 @@ import {
   Users,
   Landmark,
   Info,
+  Building2,
 } from 'lucide-react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { NavegacaoFinanceiro } from '../../components/financeiro/NavegacaoFinanceiro';
+import { AbaGaragensParceiras } from '../../components/financeiro/AbaGaragensParceiras';
 import { usePlano } from '../../hooks/usePlano';
 import { BloqueioRecursoPlano } from '../../components/planos/BloqueioRecursoPlano';
 import { marcarPassoOnboarding } from '../../utils/onboarding';
@@ -85,24 +87,32 @@ export const ContasReceber: React.FC = () => {
   const podeAcessar = isDono || isGerente;
 
   const abaInicialParam = searchParams.get('aba');
-  const [abaOrigem, setAbaOrigem] = useState<'clientes' | 'cartoes'>(
-    abaInicialParam === 'cartoes' ? 'cartoes' : 'clientes'
+  const [abaOrigem, setAbaOrigem] = useState<'clientes' | 'cartoes' | 'garagens'>(
+    abaInicialParam === 'cartoes'
+      ? 'cartoes'
+      : abaInicialParam === 'garagens' || abaInicialParam === 'parceiros'
+      ? 'garagens'
+      : 'clientes'
   );
 
   useEffect(() => {
     const param = searchParams.get('aba');
     if (param === 'cartoes') {
       setAbaOrigem('cartoes');
+    } else if (param === 'garagens' || param === 'parceiros') {
+      setAbaOrigem('garagens');
     } else if (param === 'clientes') {
       setAbaOrigem('clientes');
     }
   }, [searchParams]);
 
-  const handleTrocarAba = (novaAba: 'clientes' | 'cartoes') => {
+  const handleTrocarAba = (novaAba: 'clientes' | 'cartoes' | 'garagens') => {
     setAbaOrigem(novaAba);
     setFiltroStatus('todos');
     if (novaAba === 'cartoes') {
       setSearchParams({ aba: 'cartoes' }, { replace: true });
+    } else if (novaAba === 'garagens') {
+      setSearchParams({ aba: 'garagens' }, { replace: true });
     } else {
       setSearchParams({}, { replace: true });
     }
@@ -380,8 +390,8 @@ export const ContasReceber: React.FC = () => {
         </Card>
       )}
 
-      {/* SELETOR PRINCIPAL DE ORIGEM: CLIENTES/FIADO VS CARTÕES/MAQUININHA */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+      {/* SELETOR PRINCIPAL DE ORIGEM: CLIENTES/FIADO VS CARTÕES VS GARAGENS PARCEIRAS */}
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
         <button
           type="button"
           onClick={() => handleTrocarAba('clientes')}
@@ -445,8 +455,35 @@ export const ContasReceber: React.FC = () => {
             )}
           </div>
         </button>
+
+        <button
+          type="button"
+          onClick={() => handleTrocarAba('garagens')}
+          className={`p-4 rounded-xl border text-left transition-all flex items-center justify-between gap-3 cursor-pointer ${
+            abaOrigem === 'garagens'
+              ? 'bg-cyan-500/15 border-cyan-500 shadow-lg shadow-cyan-500/5'
+              : 'bg-graphite-900 border-graphite-800 hover:border-graphite-700'
+          }`}
+        >
+          <div className="flex items-center gap-3 min-w-0">
+            <div className={`p-2.5 rounded-lg shrink-0 ${abaOrigem === 'garagens' ? 'bg-cyan-500 text-graphite-950' : 'bg-graphite-800 text-cyan-400'}`}>
+              <Building2 size={18} />
+            </div>
+            <div className="flex flex-col min-w-0">
+              <span className="font-bold text-sm text-vapor-100">Garagens & Parceiros</span>
+              <span className="text-[11px] text-vapor-400 truncate">
+                Fechamento de período, PDF e baixa em lote
+              </span>
+            </div>
+          </div>
+          <Badge tone="glass">Reserva</Badge>
+        </button>
       </div>
 
+      {abaOrigem === 'garagens' ? (
+        <AbaGaragensParceiras onBaixaConcluida={fetchContasReceber} />
+      ) : (
+        <>
       {/* CARDS DE DESTAQUE NO TOPO (IBM Plex Mono) */}
       {abaOrigem === 'clientes' ? (
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
@@ -783,6 +820,8 @@ export const ContasReceber: React.FC = () => {
           </div>
         )}
       </Card>
+        </>
+      )}
 
       {/* Modal Inteligente de Baixa (Clientes vs Repasse de Cartão) */}
       {itemParaBaixar && (

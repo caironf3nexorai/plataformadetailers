@@ -1,6 +1,6 @@
 import React from 'react';
 import { NavLink } from 'react-router-dom';
-import { TrendingUp, Clock, CreditCard, DollarSign } from 'lucide-react';
+import { TrendingUp, Clock, CreditCard, DollarSign, Wallet } from 'lucide-react';
 import { ScrollableTabs } from '../ui/ScrollableTabs';
 
 export const NavegacaoFinanceiro: React.FC = () => {
@@ -10,6 +10,12 @@ export const NavegacaoFinanceiro: React.FC = () => {
       label: 'DRE & Saúde',
       icon: TrendingUp,
       end: true,
+    },
+    {
+      to: '/financeiro/caixa',
+      label: 'Caixa & Retiradas',
+      icon: Wallet,
+      end: false,
     },
     {
       to: '/financeiro/contas-a-receber',

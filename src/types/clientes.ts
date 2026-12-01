@@ -18,6 +18,7 @@ export interface Cliente {
   observacoes?: string | null;
   origem: 'interno' | 'online';
   ativo: boolean;
+  is_conta_parceira?: boolean;
   created_at: string;
   updated_at: string;
   // Relacionamentos virtuais para UI
