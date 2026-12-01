@@ -143,7 +143,7 @@ BEGIN
 
   v_primeiro_nome := COALESCE(NULLIF(split_part(TRIM(COALESCE(v_exec.cliente_nome, '')), ' ', 1), ''), 'Cliente');
   v_veiculo_txt := NULLIF(TRIM(COALESCE(v_exec.veiculo_modelo, '')), '');
-  v_token := encode(gen_random_bytes(16), 'hex');
+  v_token := replace(gen_random_uuid()::text, '-', '');
 
   INSERT INTO public.avaliacoes_clientes (
     tenant_id,
