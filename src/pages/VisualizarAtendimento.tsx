@@ -2,6 +2,7 @@ import React, { useEffect, useState, useMemo } from 'react';
 import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../contexts/AuthContext';
+import { useToast } from '../contexts/ToastContext';
 import { Card } from '../components/ui/Card';
 import { Button } from '../components/ui/Button';
 import {
@@ -29,6 +30,7 @@ import {
   Ban,
   UserX,
   Calendar,
+  Star,
 } from 'lucide-react';
 import { Modal } from '../components/ui/Modal';
 import { formatarMoeda, formatarOS } from '../utils/formatters';
@@ -48,12 +50,17 @@ import { ModalEmitirNFSe } from '../components/atendimento/ModalEmitirNFSe';
 import { ModalTermoRiscoAtendimento } from '../components/atendimento/ModalTermoRiscoAtendimento';
 import { montarLinkWhatsapp } from '../utils/whatsapp';
 import { gerarDanfsePDF } from '../utils/pdfNFSe';
+import {
+  montarMensagemPedidoAvaliacao,
+  montarUrlAvaliacaoPublica,
+} from '../utils/avaliacoes';
 
 export const VisualizarAtendimento: React.FC = () => {
   const { id: paramId } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const location = useLocation();
   const { tenant, membership } = useAuth();
+  const { showSuccess, showError } = useToast();
   const podeVerCusto = membership?.role === 'dono' || membership?.role === 'gerente';
 
   const [avisoNavegacao, setAvisoNavegacao] = useState<string | null>(() => (location.state as any)?.aviso || null);
@@ -75,6 +82,8 @@ export const VisualizarAtendimento: React.FC = () => {
   const [ordinalCliente, setOrdinalCliente] = useState<number | null>(null);
   const [fotoModal, setFotoModal] = useState<{ url: string; titulo: string; data?: string } | null>(null);
   const [gerandoPDFOS, setGerandoPDFOS] = useState(false);
+  const [gerandoAvaliacao, setGerandoAvaliacao] = useState(false);
+  const [avaliacaoStatus, setAvaliacaoStatus] = useState<{ jaAvaliado: boolean; nota?: number | null } | null>(null);
   const [modalAvisoSemVistoriaOpen, setModalAvisoSemVistoriaOpen] = useState(false);
   const [termoResponsabilidade, setTermoResponsabilidade] = useState<string>('');
   const [termoGarantia, setTermoGarantia] = useState<{ titulo?: string; texto?: string } | null>(null);
@@ -634,6 +643,53 @@ export const VisualizarAtendimento: React.FC = () => {
     }
   };
 
+  const handlePedirAvaliacao = async () => {
+    if (!execucao?.id) return;
+    setGerandoAvaliacao(true);
+    try {
+      const { data: resAv, error } = await supabase.rpc('gerar_link_avaliacao_execucao', {
+        p_execucao_id: execucao.id,
+      });
+      if (error) throw error;
+      if (!resAv?.token_publico) {
+        throw new Error('Não foi possível gerar o link de avaliação.');
+      }
+
+      setAvaliacaoStatus({ jaAvaliado: Boolean(resAv.ja_avaliado), nota: resAv.nota });
+
+      if (resAv.ja_avaliado) {
+        showSuccess(`Este atendimento já foi avaliado com ${resAv.nota || 5} estrelas!`);
+        return;
+      }
+
+      const urlAvaliacao = montarUrlAvaliacaoPublica(resAv.token_publico);
+      const mensagem = montarMensagemPedidoAvaliacao({
+        clienteNome: resAv.cliente_nome || cliente?.nome,
+        veiculo: resAv.veiculo_exibicao || veiculo?.modelo,
+        oficinaNome: resAv.oficina_nome || tenant?.nome,
+        linkAvaliacao: urlAvaliacao,
+      });
+
+      const tel = resAv.cliente_telefone || cliente?.telefone;
+      if (tel) {
+        const waLink = montarLinkWhatsapp(tel, mensagem);
+        if (waLink) {
+          window.open(waLink, '_blank');
+          showSuccess('Link verificado gerado! Abrindo WhatsApp com o pedido de avaliação.');
+          return;
+        }
+      }
+
+      await navigator.clipboard.writeText(urlAvaliacao);
+      showSuccess('Cliente sem telefone — link de avaliação copiado para a área de transferência!');
+    } catch (err: any) {
+      console.error('[VisualizarAtendimento] Erro ao pedir avaliação:', err);
+      showError(err.message || 'Erro ao gerar link de avaliação.');
+    } finally {
+      setGerandoAvaliacao(false);
+    }
+  };
+
   const renderStatusBadge = () => {
     switch (statusAtual) {
       case 'agendado':
@@ -970,6 +1026,27 @@ export const VisualizarAtendimento: React.FC = () => {
             >
               <Sparkles size={16} className="text-amber-400" />
               <span>Emitir Garantia</span>
+            </Button>
+          )}
+
+          {/* Botão de Pedir Avaliação Verificada (somente atendimentos concluídos) */}
+          {execucao?.id && (statusAtual === 'concluido' || execucao?.status === 'finalizado') && (
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={handlePedirAvaliacao}
+              disabled={gerandoAvaliacao}
+              className="flex items-center gap-1.5 text-[12px] bg-emerald-500/15 text-emerald-300 border border-emerald-500/40 hover:bg-emerald-500/25 shrink-0 font-bold"
+              title="Gerar link único verificado e enviar pedido de avaliação no WhatsApp"
+            >
+              <Star size={15} className="fill-amber-400 text-amber-400" />
+              <span>
+                {gerandoAvaliacao
+                  ? 'Gerando...'
+                  : avaliacaoStatus?.jaAvaliado
+                  ? `Avaliado (${avaliacaoStatus.nota}⭐)`
+                  : 'Pedir Avaliação'}
+              </span>
             </Button>
           )}
 

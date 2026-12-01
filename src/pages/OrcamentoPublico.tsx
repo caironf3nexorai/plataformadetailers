@@ -42,6 +42,8 @@ import {
   type ServicoParaTermo,
 } from '../types/termos';
 import { isNomeClienteValido, obterNomePreferencialPublico } from '../utils/orcamento';
+import type { ResumoAvaliacoesPublicas } from '../utils/avaliacoes';
+import { BlocoAvaliacoesPublicas } from '../components/publico/BlocoAvaliacoesPublicas';
 
 const blobToDataUrl = (blob: Blob): Promise<string> =>
   new Promise((resolve, reject) => {
@@ -87,6 +89,7 @@ export const OrcamentoPublico: React.FC = () => {
       created_at?: string;
     }>
   >([]);
+  const [avaliacoesOficina, setAvaliacoesOficina] = useState<ResumoAvaliacoesPublicas | null>(null);
 
   // Dados complementares para Opção B (quando orçamento foi criado sem cliente cadastrado)
   const [clienteNomePublico, setClienteNomePublico] = useState<string>('');
@@ -217,6 +220,27 @@ export const OrcamentoPublico: React.FC = () => {
           void carregarFotosPublicas(tokenLimpo);
         } else {
           setFotosPublicas([]);
+        }
+
+        // Carrega provas sociais verificadas priorizando os serviços presentes neste orçamento
+        const tenantIdOrc = (parsed as any).tenant_id || (parsed.oficina as any)?.id;
+        if (tenantIdOrc) {
+          const servicoIdsOrc = Array.from(
+            new Set(
+              (parsed.niveis || [])
+                .flatMap((n: any) => (n.itens || []).map((i: any) => i.servico_id))
+                .filter(Boolean)
+            )
+          );
+          void supabase
+            .rpc('obter_avaliacoes_publicas_oficina', {
+              p_tenant_id: tenantIdOrc,
+              p_servico_ids: servicoIdsOrc.length > 0 ? servicoIdsOrc : null,
+              p_limite: 6,
+            })
+            .then(({ data: avData }) => {
+              if (avData) setAvaliacoesOficina(avData as ResumoAvaliacoesPublicas);
+            });
         }
       }
     } catch (err: any) {
@@ -1651,6 +1675,19 @@ export const OrcamentoPublico: React.FC = () => {
             </Card>
           );
         })()}
+
+        {/* Provas Sociais Verificadas dos Serviços deste Orçamento */}
+        {avaliacoesOficina && avaliacoesOficina.total > 0 && (
+          <div className="max-w-3xl mx-auto w-full pt-4">
+            <BlocoAvaliacoesPublicas
+              resumo={avaliacoesOficina}
+              titulo="Avaliações Reais de Quem Já Fez"
+              subtitulo="Opiniões verificadas de clientes atendidos por esta estética."
+              maxItens={4}
+              compacto
+            />
+          </div>
+        )}
 
         {/* Rodapé Legal Público */}
         <footer className="py-8 text-center text-xs text-vapor-500 border-t border-graphite-800/80 mt-8 max-w-3xl mx-auto w-full">

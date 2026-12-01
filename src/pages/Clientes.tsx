@@ -13,8 +13,9 @@ import { ImportarCSVModal } from '../components/clientes/ImportarCSVModal';
 import { AbaOportunidadesRetorno } from '../components/clientes/AbaOportunidadesRetorno';
 import { AbaGarantias } from '../components/clientes/AbaGarantias';
 import { AbaFrequenciaConversao } from '../components/clientes/AbaFrequenciaConversao';
+import { AbaAvaliacoes } from '../components/clientes/AbaAvaliacoes';
 import { extrairNumeroOS } from '../utils/formatters';
-import { Users, UserPlus, Search, Car, Phone, FileSpreadsheet, FileText, RotateCcw, ShieldCheck, Sparkles } from 'lucide-react';
+import { Users, UserPlus, Search, Car, Phone, FileSpreadsheet, FileText, RotateCcw, ShieldCheck, Sparkles, Star } from 'lucide-react';
 
 export const Clientes: React.FC = () => {
   const navigate = useNavigate();
@@ -30,12 +31,13 @@ export const Clientes: React.FC = () => {
   const [isImportModalOpen, setIsImportModalOpen] = useState(false);
 
   const [searchParams, setSearchParams] = useSearchParams();
-  const [abaAtiva, setAbaAtiva] = useState<'todos' | 'incompletos' | 'inativos' | 'oportunidades' | 'garantias' | 'conversao'>('todos');
+  const [abaAtiva, setAbaAtiva] = useState<'todos' | 'incompletos' | 'inativos' | 'oportunidades' | 'garantias' | 'conversao' | 'avaliacoes'>('todos');
   const [totalOportunidades, setTotalOportunidades] = useState<number>(0);
   const [totalGarantias, setTotalGarantias] = useState<number>(0);
   const [totalConversaoDestaque, setTotalConversaoDestaque] = useState<number>(0);
+  const [totalAvaliacoesTratativa, setTotalAvaliacoesTratativa] = useState<number>(0);
 
-  // Sincroniza aba via URL (?aba=oportunidades ou ?aba=retorno ou ?aba=garantias ou ?aba=inativos ou ?aba=conversao)
+  // Sincroniza aba via URL (?aba=oportunidades ou ?aba=retorno ou ?aba=garantias ou ?aba=inativos ou ?aba=conversao ou ?aba=avaliacoes)
   useEffect(() => {
     const abaParam = searchParams.get('aba');
     if (abaParam === 'oportunidades' || abaParam === 'retorno' || abaParam === 'reativacao') {
@@ -46,6 +48,8 @@ export const Clientes: React.FC = () => {
       setAbaAtiva('inativos');
     } else if (abaParam === 'conversao' || abaParam === 'frequencia' || abaParam === 'radar') {
       setAbaAtiva('conversao');
+    } else if (abaParam === 'avaliacoes') {
+      setAbaAtiva('avaliacoes');
     }
   }, [searchParams]);
 
@@ -283,10 +287,31 @@ export const Clientes: React.FC = () => {
               )}
             </button>
           )}
+
+          {!isOperador && (
+            <button
+              type="button"
+              onClick={() => { setAbaAtiva('avaliacoes'); setSearchParams({ aba: 'avaliacoes' }); }}
+              className={`px-3.5 py-2 text-xs font-semibold rounded-lg transition flex items-center gap-1.5 ${
+                abaAtiva === 'avaliacoes'
+                  ? 'bg-gradient-to-r from-amber-500/20 to-yellow-500/20 text-amber-300 border border-amber-500/40 font-bold shadow-sm'
+                  : 'text-vapor-400 hover:text-amber-300'
+              }`}
+              title="Central de avaliações verificadas e moderação de notas abaixo de 3 estrelas"
+            >
+              <Star size={13} className="text-amber-400" />
+              <span>Avaliações</span>
+              {totalAvaliacoesTratativa > 0 && (
+                <span className="px-1.5 py-0.5 rounded-full text-[10px] bg-rose-500 text-white font-mono font-bold animate-pulse">
+                  {totalAvaliacoesTratativa}
+                </span>
+              )}
+            </button>
+          )}
         </div>
 
         {/* Campo de Busca (visível nas abas de clientes) */}
-        {abaAtiva !== 'oportunidades' && abaAtiva !== 'garantias' && abaAtiva !== 'conversao' && (
+        {abaAtiva !== 'oportunidades' && abaAtiva !== 'garantias' && abaAtiva !== 'conversao' && abaAtiva !== 'avaliacoes' && (
           <div className="relative w-full sm:w-80">
             <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 text-vapor-400" size={17} />
             <input
@@ -309,6 +334,8 @@ export const Clientes: React.FC = () => {
         <AbaFrequenciaConversao
           onResumoChange={(r) => setTotalConversaoDestaque(r.prontosMensal + r.posEntrega)}
         />
+      ) : abaAtiva === 'avaliacoes' ? (
+        <AbaAvaliacoes onPendentesTratativaChange={setTotalAvaliacoesTratativa} />
       ) : (
         <>
           {/* Listagem de Clientes / Skeleton / EmptyState */}

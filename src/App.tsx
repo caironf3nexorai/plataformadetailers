@@ -62,6 +62,7 @@ const VisualizarAtendimento = lazyWithRetry(() => import('./pages/VisualizarAten
 const VistoriaPublica = lazyWithRetry(() => import('./pages/VistoriaPublica').then(m => ({ default: m.VistoriaPublica })));
 const TermoRiscoPublico = lazyWithRetry(() => import('./pages/TermoRiscoPublico').then(m => ({ default: m.TermoRiscoPublico })));
 const CertificadoGarantiaPublico = lazyWithRetry(() => import('./pages/CertificadoGarantiaPublico').then(m => ({ default: m.CertificadoGarantiaPublico })));
+const AvaliarAtendimentoPublico = lazyWithRetry(() => import('./pages/AvaliarAtendimentoPublico').then(m => ({ default: m.AvaliarAtendimentoPublico })));
 
 // Carregamento Tardio (Lazy Loading) do Módulo Admin da Plataforma
 const AdminGuard = lazyWithRetry(() => import('./components/admin/AdminGuard').then(m => ({ default: m.AdminGuard })));
@@ -116,6 +117,7 @@ function App() {
             <Route path="/termo-risco/:token" element={<TermoRiscoPublico />} />
             <Route path="/garantia/:codigo" element={<CertificadoGarantiaPublico />} />
             <Route path="/certificado/:codigo" element={<CertificadoGarantiaPublico />} />
+            <Route path="/avaliar/:token" element={<AvaliarAtendimentoPublico />} />
             <Route path="/agendar/:slug/agendamento" element={<FluxoAgendamentoOnline />} />
             <Route path="/agendar/:slug/novo" element={<FluxoAgendamentoOnline />} />
             <Route path="/agendar/:slug" element={<CatalogoPublico />} />

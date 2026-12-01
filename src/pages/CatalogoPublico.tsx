@@ -12,7 +12,8 @@ import {
   Home, 
   Sparkles,
   Car,
-  ChevronRight
+  ChevronRight,
+  Star,
 } from 'lucide-react';
 import { 
   getFotoPublicUrl, 
@@ -20,6 +21,8 @@ import {
 } from '../utils/imagens';
 import { formatFaixaPreco, formatValorMoeda } from '../utils/precos';
 import { montarLinkWhatsapp } from '../utils/whatsapp';
+import type { ResumoAvaliacoesPublicas } from '../utils/avaliacoes';
+import { BlocoAvaliacoesPublicas } from '../components/publico/BlocoAvaliacoesPublicas';
 
 interface CategoriaPublica {
   id: string;
@@ -59,6 +62,7 @@ interface CatalogoPayload {
   categorias: CategoriaPublica[];
   servicos: ServicoPublico[];
   grupo_fotos: Record<string, string>;
+  avaliacoes?: ResumoAvaliacoesPublicas | null;
 }
 
 export const CatalogoPublico: React.FC = () => {
@@ -137,7 +141,7 @@ export const CatalogoPublico: React.FC = () => {
     );
   }
 
-  const { oficina, categorias, servicos, grupo_fotos } = catalogo;
+  const { oficina, categorias, servicos, grupo_fotos, avaliacoes } = catalogo;
   const capaUrl = getFotoPublicUrl(oficina.capa_path);
 
   // Agrupa serviços por grupo
@@ -181,6 +185,21 @@ export const CatalogoPublico: React.FC = () => {
                   {[oficina.cidade, oficina.uf].filter(Boolean).join(' - ')}
                 </span>
               </div>
+            )}
+
+            {avaliacoes && avaliacoes.total > 0 && (
+              <a
+                href="#avaliacoes-verificadas"
+                className="inline-flex items-center gap-1.5 w-fit mt-1 px-2.5 py-1 rounded-full bg-amber-500/10 border border-amber-500/30 text-xs text-amber-200 hover:bg-amber-500/20 transition-colors"
+              >
+                <Star size={13} className="fill-amber-400 text-amber-400" />
+                <strong className="font-mono text-amber-300">
+                  {Number(avaliacoes.media || 0).toFixed(1).replace('.', ',')}
+                </strong>
+                <span className="text-vapor-300">
+                  ({avaliacoes.total} {avaliacoes.total === 1 ? 'avaliação verificada' : 'avaliações verificadas'})
+                </span>
+              </a>
             )}
           </div>
 
@@ -323,8 +342,17 @@ export const CatalogoPublico: React.FC = () => {
 
                           <div className="flex-1 flex flex-col justify-between gap-3">
                             <div className="flex flex-col gap-1.5">
-                              <div className="flex items-center gap-2">
+                              <div className="flex items-center justify-between gap-2 flex-wrap">
                                 <ServiceChip code={servico.codigo || 'SV'} label={servico.nome} tone={servico.tom || 'vapor'} />
+                                {avaliacoes?.por_servico?.[servico.id] && (
+                                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-500/10 border border-amber-500/25 text-[11px] font-mono text-amber-300">
+                                    <Star size={11} className="fill-amber-400 text-amber-400" />
+                                    {Number(avaliacoes.por_servico[servico.id].media).toFixed(1).replace('.', ',')}
+                                    <span className="text-vapor-400">
+                                      ({avaliacoes.por_servico[servico.id].total})
+                                    </span>
+                                  </span>
+                                )}
                               </div>
 
                               {servico.descricao_publica && (
@@ -373,6 +401,17 @@ export const CatalogoPublico: React.FC = () => {
                 </section>
               ))}
             </div>
+            {/* Seção de Avaliações Verificadas */}
+            {avaliacoes && avaliacoes.total > 0 && (
+              <div id="avaliacoes-verificadas" className="pt-2">
+                <BlocoAvaliacoesPublicas
+                  resumo={avaliacoes}
+                  titulo="O Que Nossos Clientes Dizem"
+                  subtitulo="Avaliações reais de atendimentos verificados na oficina."
+                  maxItens={6}
+                />
+              </div>
+            )}
           </>
         )}
       </main>
