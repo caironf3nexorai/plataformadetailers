@@ -23,7 +23,8 @@ import {
   RotateCcw,
   List,
   MapPin,
-  ExternalLink
+  ExternalLink,
+  History
 } from 'lucide-react';
 import type { Agendamento, HorarioFuncionamento, AgendamentoStatus } from '../types/agenda';
 import { 
@@ -50,6 +51,7 @@ import { ModalLancarServicoRetroativo } from '../components/execucao/ModalLancar
 import { PainelAgendamento } from '../components/agenda/PainelAgendamento';
 import { verificarPapelDiaAgendamento } from '../utils/transbordoUtils';
 import { Hoje } from './Hoje';
+import { AbaHistoricoAtendimentos } from '../components/agenda/AbaHistoricoAtendimentos';
 
 const DEFAULT_STATUS_FILTRO: AgendamentoStatus[] = ['agendado', 'confirmado', 'em_andamento'];
 
@@ -1618,7 +1620,7 @@ const VisaoAgenda: React.FC<VisaoAgendaProps> = ({
 };
 
 interface AgendaProps {
-  abaInicial?: 'hoje' | 'agenda';
+  abaInicial?: 'hoje' | 'agenda' | 'historico';
 }
 
 export const Agenda: React.FC<AgendaProps> = ({ abaInicial = 'hoje' }) => {
@@ -1662,11 +1664,12 @@ export const Agenda: React.FC<AgendaProps> = ({ abaInicial = 'hoje' }) => {
       : null
   );
 
-  const [activeTab, setActiveTab] = useState<'hoje' | 'agenda'>(() => {
+  const [activeTab, setActiveTab] = useState<'hoje' | 'agenda' | 'historico'>(() => {
     if (isNovoAgendamentoRequested || paramAgendamentoId || paramAba === 'agenda') return 'agenda';
+    if (paramAba === 'historico') return 'historico';
     if (paramAba === 'hoje') return 'hoje';
     const saved = localStorage.getItem('agenda_active_tab');
-    if (saved === 'hoje' || saved === 'agenda') return saved;
+    if (saved === 'hoje' || saved === 'agenda' || saved === 'historico') return saved;
     return abaInicial;
   });
 
@@ -1702,7 +1705,7 @@ export const Agenda: React.FC<AgendaProps> = ({ abaInicial = 'hoje' }) => {
         next.delete('aba');
         paramsMudaram = true;
       }
-    } else if (paramAba === 'agenda' || paramAba === 'hoje') {
+    } else if (paramAba === 'agenda' || paramAba === 'hoje' || paramAba === 'historico') {
       setActiveTab(paramAba);
       next.delete('aba');
       paramsMudaram = true;
@@ -1725,9 +1728,10 @@ export const Agenda: React.FC<AgendaProps> = ({ abaInicial = 'hoje' }) => {
           items={[
             { id: 'hoje', label: 'Resumo de Hoje', icon: LayoutDashboard },
             { id: 'agenda', label: 'Agenda Completa', icon: CalendarDays },
+            { id: 'historico', label: 'Histórico', icon: History },
           ]}
           activeId={activeTab}
-          onChange={(id) => setActiveTab(id as any)}
+          onChange={(id) => setActiveTab(id as 'hoje' | 'agenda' | 'historico')}
           variant="sport"
           showQuickSelect={false}
         />
@@ -1735,6 +1739,8 @@ export const Agenda: React.FC<AgendaProps> = ({ abaInicial = 'hoje' }) => {
 
       {activeTab === 'hoje' ? (
         <Hoje />
+      ) : activeTab === 'historico' ? (
+        <AbaHistoricoAtendimentos />
       ) : (
         <VisaoAgenda
           initialNovoAgendamento={isNovoAgendamentoRequested}
