@@ -1,7 +1,8 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useRef } from 'react';
 import { useLocation } from 'react-router-dom';
 import { supabase } from '../../lib/supabase';
 import { 
+  deveRastrearRotaNoPixel,
   initMetaPixel, 
   initGoogleTags, 
   initTikTokPixel, 
@@ -11,8 +12,12 @@ import {
 
 export const AnalyticsTracker: React.FC = () => {
   const location = useLocation();
-  // 1. Inicializa imediatamente pelo cache local ou variável de ambiente (para não esperar a RPC)
+  const podeRastrear = deveRastrearRotaNoPixel(location.pathname);
+  const configCarregadaRef = useRef(false);
+
+  // 1. Inicializa imediatamente pelo cache local ou variável de ambiente apenas em rotas elegíveis
   useEffect(() => {
+    if (!podeRastrear) return;
     try {
       const envMeta = import.meta.env.VITE_META_PIXEL_ID;
       const cachedMeta = envMeta || localStorage.getItem('app_meta_pixel_id') || '1148159047650275';
@@ -23,11 +28,13 @@ export const AnalyticsTracker: React.FC = () => {
       if (cachedGoogle || cachedGA4) initGoogleTags(cachedGoogle, cachedGA4);
       if (cachedTikTok) initTikTokPixel(cachedTikTok);
     } catch {}
-  }, []);
+  }, [podeRastrear]);
 
-  // 2. Carrega as configurações de pixels cadastradas no Painel Admin
+  // 2. Carrega as configurações de pixels cadastradas no Painel Admin (somente fora de /admin e rotas de clientes finais)
   useEffect(() => {
+    if (!podeRastrear || configCarregadaRef.current) return;
     let active = true;
+    configCarregadaRef.current = true;
 
     async function carregarPixels() {
       try {
@@ -76,17 +83,19 @@ export const AnalyticsTracker: React.FC = () => {
     return () => {
       active = false;
     };
-  }, []);
+  }, [podeRastrear]);
 
-  // 2. Rastreia automaticamente a navegação entre rotas do React (SPA)
+  // 3. Rastreia automaticamente a navegação entre rotas do React (SPA), ignorando /admin e portais de clientes finais
   useEffect(() => {
+    if (!podeRastrear) return;
+
     trackPageView(location.pathname);
 
     // Se navegou para a página de criar conta, dispara Lead automaticamente
     if (location.pathname === '/criar-conta') {
       trackLead({ content_name: 'Acesso à Tela de Cadastro' });
     }
-  }, [location.pathname]);
+  }, [location.pathname, podeRastrear]);
 
   return null;
 };

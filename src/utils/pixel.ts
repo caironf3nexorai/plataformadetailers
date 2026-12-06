@@ -18,6 +18,32 @@ let googleInitialized = false;
 let tiktokInitialized = false;
 
 /**
+ * Prefixos de rotas onde os pixels de anúncios da plataforma NuvemWash NÃO devem rodar:
+ * - `/admin`: painel administrativo interno da equipe (nunca pode contaminar audiências/eventos)
+ * - Rotas públicas voltadas ao cliente final da oficina (dono do carro não é lead do SaaS)
+ */
+const ROTAS_EXCLUIDAS_PIXEL = [
+  '/admin',
+  '/agendar',
+  '/orcamento',
+  '/avaliar',
+  '/vistoria',
+  '/termo-risco',
+  '/garantia',
+  '/certificado',
+];
+
+/**
+ * Determina se uma rota deve carregar/disparar pixels de marketing da plataforma.
+ */
+export function deveRastrearRotaNoPixel(pathname?: string | null): boolean {
+  const path = (pathname || (typeof window !== 'undefined' ? window.location.pathname : '/') || '/').toLowerCase();
+  return !ROTAS_EXCLUIDAS_PIXEL.some(
+    (prefixo) => path === prefixo || path.startsWith(`${prefixo}/`)
+  );
+}
+
+/**
  * Retorna os IDs de Meta Pixel já inicializados na sessão
  */
 export function getInitializedMetaPixels(): string[] {
@@ -68,6 +94,8 @@ export function initMetaPixel(pixelInput: string | string[] | null | undefined):
     let novosInicializados = 0;
     for (const id of cleanIds) {
       if (!initializedMetaPixels.has(id)) {
+        // Desativa eventos automáticos sem código (ex.: SubscribedButtonClick em botões internos do sistema)
+        window.fbq('set', 'autoConfig', false, id);
         window.fbq('init', id);
         initializedMetaPixels.add(id);
         novosInicializados++;
@@ -189,12 +217,15 @@ export function initTikTokPixel(pixelId: string | null | undefined): void {
  */
 export function trackPageView(path?: string): void {
   try {
+    const targetPath = path || (typeof window !== 'undefined' ? window.location.pathname : '/');
+    if (!deveRastrearRotaNoPixel(targetPath)) return;
+
     if (typeof window.fbq === 'function') {
       window.fbq('track', 'PageView');
     }
     if (typeof window.gtag === 'function') {
       window.gtag('event', 'page_view', {
-        page_path: path || window.location.pathname,
+        page_path: targetPath,
       });
     }
     if (typeof window.ttq?.page === 'function') {
