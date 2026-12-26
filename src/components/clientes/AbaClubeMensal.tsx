@@ -17,6 +17,7 @@ import {
   Loader2,
   Calendar,
   Tag,
+  Check,
 } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { useAuth } from '../../contexts/AuthContext';
@@ -124,7 +125,7 @@ export const AbaClubeMensal: React.FC<{ onAtualizarResumo?: (ativos: number) => 
   const [editPlano, setEditPlano] = useState<PlanoRecorrente | null>(null);
   const [pNome, setPNome] = useState('');
   const [pDescricao, setPDescricao] = useState('');
-  const [pServicoId, setPServicoId] = useState('');
+  const [pServicosIds, setPServicosIds] = useState<string[]>([]);
   const [pCreditos, setPCreditos] = useState<number>(2);
   const [pDescontoExtras, setPDescontoExtras] = useState<number>(10);
   const [pPeriodicidade, setPPeriodicidade] = useState<PeriodicidadeClube>('mensal');
@@ -132,6 +133,16 @@ export const AbaClubeMensal: React.FC<{ onAtualizarResumo?: (ativos: number) => 
   const [pAtivo, setPAtivo] = useState(true);
   const [pPrecosCat, setPPrecosCat] = useState<Record<string, number>>({});
   const [salvandoPlano, setSalvandoPlano] = useState(false);
+
+  // Modal Editar Assinatura Individual (valor/condições negociadas por cliente)
+  const [editAssinatura, setEditAssinatura] = useState<AssinaturaClubeItem | null>(null);
+  const [eValorMensal, setEValorMensal] = useState<number>(0);
+  const [eCreditos, setECreditos] = useState<number>(2);
+  const [eDescontoExtras, setEDescontoExtras] = useState<number>(0);
+  const [eDiaVenc, setEDiaVenc] = useState<number>(5);
+  const [eVeiculoId, setEVeiculoId] = useState<string>('');
+  const [eObs, setEObs] = useState<string>('');
+  const [salvandoEdicaoAss, setSalvandoEdicaoAss] = useState(false);
 
   // Modal Nova Assinatura / Renovação / Quitação
   const [showModalAssinatura, setShowModalAssinatura] = useState(false);
@@ -304,7 +315,13 @@ export const AbaClubeMensal: React.FC<{ onAtualizarResumo?: (ativos: number) => 
       setEditPlano(plano);
       setPNome(plano.nome);
       setPDescricao(plano.descricao || '');
-      setPServicoId(plano.servico_id || '');
+      const ids =
+        plano.servicos_ids && plano.servicos_ids.length > 0
+          ? plano.servicos_ids
+          : plano.servico_id
+          ? [plano.servico_id]
+          : [];
+      setPServicosIds(ids);
       setPCreditos(plano.creditos_por_mes);
       setPDescontoExtras(Number(plano.desconto_extras_percentual) || 0);
       setPPeriodicidade(plano.periodicidade);
@@ -319,7 +336,7 @@ export const AbaClubeMensal: React.FC<{ onAtualizarResumo?: (ativos: number) => 
       setEditPlano(null);
       setPNome('');
       setPDescricao('');
-      setPServicoId(servicos[0]?.id || '');
+      setPServicosIds(servicos[0]?.id ? [servicos[0].id] : []);
       setPCreditos(2);
       setPDescontoExtras(10);
       setPPeriodicidade('mensal');
@@ -328,6 +345,51 @@ export const AbaClubeMensal: React.FC<{ onAtualizarResumo?: (ativos: number) => 
       setPPrecosCat({});
     }
     setShowModalPlano(true);
+  };
+
+  const toggleServicoPlano = (id: string) => {
+    setPServicosIds((prev) =>
+      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
+    );
+  };
+
+  const abrirModalEditarAssinatura = (ass: AssinaturaClubeItem) => {
+    setEditAssinatura(ass);
+    setEValorMensal(Number(ass.valor_mensal) || 0);
+    setECreditos(ass.creditos_por_mes || 2);
+    setEDescontoExtras(Number(ass.desconto_extras_percentual) || 0);
+    setEDiaVenc(ass.dia_vencimento || 5);
+    setEVeiculoId(ass.veiculo_id || '');
+    setEObs(ass.observacoes || '');
+  };
+
+  const handleSalvarEdicaoAssinatura = async () => {
+    if (!tenant?.id || !editAssinatura) return;
+    if (eValorMensal <= 0) {
+      showError('Informe um valor mensal válido.');
+      return;
+    }
+    setSalvandoEdicaoAss(true);
+    try {
+      const { error } = await supabase.rpc('atualizar_assinatura_clube_mensal', {
+        p_tenant: tenant.id,
+        p_assinatura_id: editAssinatura.id,
+        p_valor_mensal: eValorMensal,
+        p_creditos_por_mes: Math.max(1, Math.round(eCreditos || 1)),
+        p_desconto_extras: Math.max(0, Math.min(50, eDescontoExtras || 0)),
+        p_dia_vencimento: Math.max(1, Math.min(28, Math.round(eDiaVenc || 5))),
+        p_veiculo_id: eVeiculoId || null,
+        p_observacoes: eObs.trim() || null,
+      });
+      if (error) throw error;
+      showSuccess(`Assinatura de ${editAssinatura.cliente_nome} atualizada!`);
+      setEditAssinatura(null);
+      await carregarDados();
+    } catch (err: any) {
+      showError(err?.message || 'Erro ao atualizar assinatura.');
+    } finally {
+      setSalvandoEdicaoAss(false);
+    }
   };
 
   const handleSalvarPlano = async () => {
@@ -345,13 +407,15 @@ export const AbaClubeMensal: React.FC<{ onAtualizarResumo?: (ativos: number) => 
     setSalvandoPlano(true);
     try {
       let planoId = editPlano?.id;
+      const servicoPrincipal = pServicosIds[0] || null;
       if (editPlano) {
         const { error } = await supabase
           .from('planos_recorrentes')
           .update({
             nome: pNome.trim(),
             descricao: pDescricao.trim() || null,
-            servico_id: pServicoId || null,
+            servico_id: servicoPrincipal,
+            servicos_ids: pServicosIds,
             creditos_por_mes: Math.max(1, Number(pCreditos) || 2),
             desconto_extras_percentual: Math.max(0, Math.min(50, Number(pDescontoExtras) || 0)),
             periodicidade: pPeriodicidade,
@@ -368,7 +432,8 @@ export const AbaClubeMensal: React.FC<{ onAtualizarResumo?: (ativos: number) => 
             tenant_id: tenant.id,
             nome: pNome.trim(),
             descricao: pDescricao.trim() || null,
-            servico_id: pServicoId || null,
+            servico_id: servicoPrincipal,
+            servicos_ids: pServicosIds,
             creditos_por_mes: Math.max(1, Number(pCreditos) || 2),
             desconto_extras_percentual: Math.max(0, Math.min(50, Number(pDescontoExtras) || 0)),
             periodicidade: pPeriodicidade,
@@ -897,11 +962,22 @@ export const AbaClubeMensal: React.FC<{ onAtualizarResumo?: (ativos: number) => 
                         </Button>
                       )}
 
+                      {ass.status !== 'cancelado' && (
+                        <button
+                          type="button"
+                          onClick={() => abrirModalEditarAssinatura(ass)}
+                          className="ml-auto p-2 rounded-lg text-vapor-400 hover:text-amber-400 hover:bg-graphite-700 transition-colors"
+                          title="Editar valor mensal, créditos ou placa deste cliente"
+                        >
+                          <Pencil className="w-4 h-4" />
+                        </button>
+                      )}
+
                       {ass.status === 'ativo' && (
                         <button
                           type="button"
                           onClick={() => handleAlterarStatusAssinatura(ass, 'pausado')}
-                          className="ml-auto p-2 rounded-lg text-vapor-400 hover:text-amber-400 hover:bg-graphite-700 transition-colors"
+                          className="p-2 rounded-lg text-vapor-400 hover:text-amber-400 hover:bg-graphite-700 transition-colors"
                           title="Pausar assinatura"
                         >
                           <Pause className="w-4 h-4" />
@@ -912,7 +988,7 @@ export const AbaClubeMensal: React.FC<{ onAtualizarResumo?: (ativos: number) => 
                         <button
                           type="button"
                           onClick={() => handleAlterarStatusAssinatura(ass, 'ativo')}
-                          className="ml-auto p-2 rounded-lg text-emerald-400 hover:bg-graphite-700 transition-colors"
+                          className="p-2 rounded-lg text-emerald-400 hover:bg-graphite-700 transition-colors"
                           title="Reativar assinatura"
                         >
                           <Play className="w-4 h-4" />
@@ -1040,23 +1116,38 @@ export const AbaClubeMensal: React.FC<{ onAtualizarResumo?: (ativos: number) => 
               />
             </div>
 
-            <div className="flex flex-col gap-1">
-              <label className="font-mono text-[11px] uppercase text-vapor-400">Serviço Incluído</label>
-              <select
-                value={pServicoId}
-                onChange={(e) => setPServicoId(e.target.value)}
-                className="min-h-[44px] bg-graphite-800 border border-graphite-700 rounded-lg px-3 text-sm text-vapor-100 outline-none focus:border-amber-500 appearance-none"
-              >
-                <option value="">Qualquer serviço / Lavagem</option>
-                {servicos.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.nome}
-                  </option>
-                ))}
-              </select>
+            <div className="flex flex-col gap-1.5 sm:col-span-2">
+              <div className="flex items-center justify-between gap-2">
+                <label className="font-mono text-[11px] uppercase text-vapor-400">
+                  Serviços Incluídos em Cada Visita (pode marcar 1 ou mais)
+                </label>
+                <span className="font-mono text-[11px] text-amber-300">
+                  {pServicosIds.length} selecionado(s)
+                </span>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 max-h-44 overflow-y-auto p-2 bg-graphite-900 rounded-lg border border-graphite-700">
+                {servicos.map((s) => {
+                  const marcado = pServicosIds.includes(s.id);
+                  return (
+                    <button
+                      key={s.id}
+                      type="button"
+                      onClick={() => toggleServicoPlano(s.id)}
+                      className={`min-h-[40px] px-3 py-1.5 rounded-lg border text-left text-xs font-medium flex items-center justify-between gap-2 transition-colors ${
+                        marcado
+                          ? 'bg-amber-500/15 border-amber-500 text-amber-200'
+                          : 'bg-graphite-800 border-graphite-700 text-vapor-300 hover:border-graphite-500'
+                      }`}
+                    >
+                      <span className="truncate">{s.nome}</span>
+                      {marcado && <Check className="w-3.5 h-3.5 text-amber-400 shrink-0" />}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
 
-            <div className="flex flex-col gap-1">
+            <div className="flex flex-col gap-1 sm:col-span-2">
               <label className="font-mono text-[11px] uppercase text-vapor-400">Periodicidade Padrão</label>
               <select
                 value={pPeriodicidade}
@@ -1256,7 +1347,9 @@ export const AbaClubeMensal: React.FC<{ onAtualizarResumo?: (ativos: number) => 
           {modoFinanceiro !== 'quitar' && (
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div className="flex flex-col gap-1">
-                <label className="font-mono text-[11px] uppercase text-vapor-400">Valor Mensal (R$) *</label>
+                <label className="font-mono text-[11px] uppercase text-vapor-400">
+                  Valor Mensal (editável) *
+                </label>
                 <CampoNumerico
                   prefix="R$"
                   align="right"
@@ -1264,6 +1357,9 @@ export const AbaClubeMensal: React.FC<{ onAtualizarResumo?: (ativos: number) => 
                   onChange={(v) => setAValorMensal(v || 0)}
                   wrapperClassName="min-h-[44px]"
                 />
+                <span className="text-[10px] text-vapor-500">
+                  Sugerido pelo plano — ajuste livremente para este cliente
+                </span>
               </div>
 
               <div className="flex flex-col gap-1">
@@ -1450,6 +1546,120 @@ export const AbaClubeMensal: React.FC<{ onAtualizarResumo?: (ativos: number) => 
             </Button>
           </div>
         </div>
+      </Modal>
+
+      {/* MODAL EDITAR ASSINATURA INDIVIDUAL (VALOR / CRÉDITOS / PLACA POR CLIENTE) */}
+      <Modal
+        isOpen={Boolean(editAssinatura)}
+        onClose={() => setEditAssinatura(null)}
+        title={`Editar Assinatura — ${editAssinatura?.cliente_nome || ''}`}
+        subtitle="Personalize valor mensal, créditos ou veículo sem precisar criar outro plano"
+        icon={<Pencil className="w-5 h-5 text-amber-400" />}
+        maxWidth="md"
+      >
+        {editAssinatura && (
+          <div className="flex flex-col gap-4">
+            <div className="p-2.5 rounded-lg bg-graphite-900 border border-graphite-700 text-xs text-vapor-300">
+              Plano base: <strong className="text-amber-300">{editAssinatura.plano_nome}</strong>
+              {editAssinatura.servico_nome ? ` (${editAssinatura.servico_nome})` : ''}
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="flex flex-col gap-1">
+                <label className="font-mono text-[11px] uppercase text-vapor-400">
+                  Valor Mensal p/ este Cliente *
+                </label>
+                <CampoNumerico
+                  prefix="R$"
+                  align="right"
+                  value={eValorMensal}
+                  onChange={(v) => setEValorMensal(v || 0)}
+                  wrapperClassName="min-h-[44px]"
+                />
+              </div>
+
+              <div className="flex flex-col gap-1">
+                <label className="font-mono text-[11px] uppercase text-vapor-400">
+                  Créditos / Mês
+                </label>
+                <CampoNumerico
+                  value={eCreditos}
+                  onChange={(v) => setECreditos(Math.max(1, Math.round(v || 1)))}
+                  wrapperClassName="min-h-[44px]"
+                />
+              </div>
+
+              <div className="flex flex-col gap-1">
+                <label className="font-mono text-[11px] uppercase text-vapor-400">
+                  % Desconto Extras
+                </label>
+                <CampoNumerico
+                  suffix="%"
+                  allowZero
+                  value={eDescontoExtras}
+                  onChange={(v) => setEDescontoExtras(Math.max(0, Math.min(50, v || 0)))}
+                  wrapperClassName="min-h-[44px]"
+                />
+              </div>
+
+              <div className="flex flex-col gap-1">
+                <label className="font-mono text-[11px] uppercase text-vapor-400">
+                  Dia de Vencimento
+                </label>
+                <CampoNumerico
+                  value={eDiaVenc}
+                  onChange={(v) => setEDiaVenc(Math.max(1, Math.min(28, Math.round(v || 5))))}
+                  wrapperClassName="min-h-[44px]"
+                />
+              </div>
+
+              <div className="flex flex-col gap-1 sm:col-span-2">
+                <label className="font-mono text-[11px] uppercase text-vapor-400">
+                  Veículo Vinculado (Placa)
+                </label>
+                <select
+                  value={eVeiculoId}
+                  onChange={(e) => setEVeiculoId(e.target.value)}
+                  className="min-h-[44px] bg-graphite-800 border border-graphite-700 rounded-lg px-3 text-sm text-vapor-100 outline-none focus:border-amber-500 appearance-none"
+                >
+                  <option value="">Sem vínculo fixo (multi-veículo)</option>
+                  {(clientes.find((c) => c.id === editAssinatura.cliente_id)?.veiculos || []).map((v) => (
+                    <option key={v.id} value={v.id}>
+                      {[v.placa, v.marca, v.modelo].filter(Boolean).join(' • ')}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="flex flex-col gap-1 sm:col-span-2">
+                <label className="font-mono text-[11px] uppercase text-vapor-400">
+                  Observações / Combinado
+                </label>
+                <textarea
+                  rows={2}
+                  value={eObs}
+                  onChange={(e) => setEObs(e.target.value)}
+                  placeholder="Ex.: Valor especial combinado p/ cliente antigo."
+                  className="bg-graphite-800 border border-graphite-700 rounded-lg p-2.5 text-xs text-vapor-100 outline-none focus:border-amber-500"
+                />
+              </div>
+            </div>
+
+            <div className="flex items-center justify-end gap-2 pt-3 border-t border-graphite-700">
+              <Button variant="secondary" onClick={() => setEditAssinatura(null)} className="min-h-[44px]">
+                Cancelar
+              </Button>
+              <Button
+                variant="primary"
+                disabled={salvandoEdicaoAss}
+                onClick={handleSalvarEdicaoAssinatura}
+                className="min-h-[44px] font-semibold"
+              >
+                {salvandoEdicaoAss ? 'Salvando...' : 'Salvar Alterações'}
+              </Button>
+            </div>
+          </div>
+        )}
       </Modal>
     </div>
   );

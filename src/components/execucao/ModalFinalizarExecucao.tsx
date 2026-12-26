@@ -1085,13 +1085,26 @@ export const ModalFinalizarExecucao: React.FC<ModalFinalizarExecucaoProps> = ({
                 const proximo = !usarCreditoClube;
                 setUsarCreditoClube(proximo);
                 if (proximo) {
-                  setItensPreco((prev) =>
-                    prev.map((it, idx) =>
-                      idx === 0 || (creditoClube.servico_nome && it.servico_nome.toLowerCase() === creditoClube.servico_nome.toLowerCase())
+                  const nomesPlano = (creditoClube.servicos_nomes || [])
+                    .map((n) => n.trim().toLowerCase())
+                    .filter(Boolean);
+                  if (nomesPlano.length === 0 && creditoClube.servico_nome) {
+                    nomesPlano.push(creditoClube.servico_nome.trim().toLowerCase());
+                  }
+
+                  setItensPreco((prev) => {
+                    const algumBate = prev.some((it) =>
+                      nomesPlano.includes(it.servico_nome.trim().toLowerCase())
+                    );
+                    return prev.map((it, idx) => {
+                      const coberto = algumBate
+                        ? nomesPlano.includes(it.servico_nome.trim().toLowerCase())
+                        : idx === 0;
+                      return coberto
                         ? { ...it, valor_final: 0, motivo: `Crédito Clube Mensal (${creditoClube.plano_nome})` }
-                        : it
-                    )
-                  );
+                        : it;
+                    });
+                  });
                   setPagamentosLancados([]);
                 }
               }}

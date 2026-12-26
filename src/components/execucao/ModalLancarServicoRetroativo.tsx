@@ -463,27 +463,37 @@ export const ModalLancarServicoRetroativo: React.FC<ModalLancarServicoRetroativo
   const handleToggleUsarCreditoClube = (ativar: boolean) => {
     setUsarCreditoClube(ativar);
     if (ativar && creditoClube?.possui_credito) {
+      const idsPlano =
+        creditoClube.servicos_ids && creditoClube.servicos_ids.length > 0
+          ? creditoClube.servicos_ids
+          : creditoClube.servico_id
+          ? [creditoClube.servico_id]
+          : [];
+
       setServicosSelecionados((prev) => {
-        // Se já houver o serviço do plano na lista, zera o valor dele; senão, adiciona o serviço do plano com valor R$ 0
-        if (creditoClube.servico_id) {
-          const existe = prev.some((s) => s.servico_id === creditoClube.servico_id);
-          if (existe) {
-            return prev.map((s) =>
-              s.servico_id === creditoClube.servico_id ? { ...s, valor: 0 } : s
-            );
-          }
-          const catServ = servicosCatalogo.find((s) => s.id === creditoClube.servico_id);
-          if (catServ) {
-            return [
-              ...prev,
-              {
-                servico_id: catServ.id,
-                nome: catServ.nome,
-                duracao_minutos: catServ.duracao_minutos || 60,
-                valor: 0,
-              },
-            ];
-          }
+        if (idsPlano.length > 0) {
+          const idsSet = new Set(idsPlano);
+          // Zera os serviços do plano que já estão na lista
+          const atualizados = prev.map((s) =>
+            idsSet.has(s.servico_id) ? { ...s, valor: 0 } : s
+          );
+          const existentes = new Set(atualizados.map((s) => s.servico_id));
+          // Adiciona os demais serviços incluídos no plano com valor R$ 0
+          const faltantes: ServicoSelecionado[] = [];
+          idsPlano.forEach((idSrv) => {
+            if (!existentes.has(idSrv)) {
+              const catServ = servicosCatalogo.find((s) => s.id === idSrv);
+              if (catServ) {
+                faltantes.push({
+                  servico_id: catServ.id,
+                  nome: catServ.nome,
+                  duracao_minutos: catServ.duracao_minutos || 60,
+                  valor: 0,
+                });
+              }
+            }
+          });
+          return [...atualizados, ...faltantes];
         }
         if (prev.length > 0) {
           return prev.map((s, idx) => (idx === 0 ? { ...s, valor: 0 } : s));

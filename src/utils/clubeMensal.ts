@@ -11,6 +11,8 @@ export interface PlanoRecorrente {
   nome: string;
   descricao: string | null;
   servico_id: string | null;
+  servicos_ids?: string[];
+  servicos_nomes?: string[];
   servico_nome: string | null;
   creditos_por_mes: number;
   desconto_extras_percentual: number;
@@ -41,6 +43,8 @@ export interface AssinaturaClubeItem {
   plano_id: string;
   plano_nome: string;
   servico_id: string | null;
+  servicos_ids?: string[];
+  servicos_nomes?: string[];
   servico_nome: string | null;
   vincular_veiculo: boolean;
   cliente_id: string;
@@ -78,6 +82,8 @@ export interface CreditoClubeDisponivel {
   ciclo_id?: string;
   plano_nome?: string;
   servico_id?: string | null;
+  servicos_ids?: string[];
+  servicos_nomes?: string[];
   servico_nome?: string | null;
   creditos_totais?: number;
   creditos_usados?: number;
