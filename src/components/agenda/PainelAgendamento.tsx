@@ -46,6 +46,10 @@ import { formatarMoeda, formatarOS } from '../../utils/formatters';
 import { montarLinkWhatsapp } from '../../utils/whatsapp';
 import { Cronometro } from '../execucao/Cronometro';
 import { ModalFinalizarExecucao } from '../execucao/ModalFinalizarExecucao';
+import {
+  ModalLancarServicoRetroativo,
+  type AgendamentoParaRetroativo,
+} from '../execucao/ModalLancarServicoRetroativo';
 import { notificarAtualizacaoTempo } from '../../hooks/useTempoExecucao';
 import { useAuth } from '../../contexts/AuthContext';
 import { ModalConfirmarSemVistoria } from '../checkin/ModalConfirmarSemVistoria';
@@ -79,6 +83,8 @@ export const PainelAgendamento: React.FC<PainelAgendamentoProps> = ({
   const [pauseActionLoading, setPauseActionLoading] = useState(false);
   const [itensList, setItensList] = useState<any[]>([]);
   const [loadingItens, setLoadingItens] = useState(false);
+  const [agendamentoParaRetroativo, setAgendamentoParaRetroativo] =
+    useState<AgendamentoParaRetroativo | null>(null);
 
   const handleConfirmarPularVistoria = async () => {
     if (!agendamento || pularLoading) return;
@@ -1317,6 +1323,41 @@ export const PainelAgendamento: React.FC<PainelAgendamentoProps> = ({
         {/* Ações Administrativas - Ocultar estritamente para agendamentos concluídos/cancelados */}
         {podeGerirServicos() && !showReagendar && !showCancelar && ['agendado', 'aguardando_confirmacao', 'confirmado', 'nao_compareceu'].includes(agendamento.status) && (
           <div className="pt-4 border-t border-graphite-800 flex flex-wrap items-center justify-end gap-2">
+            {!execucaoInfo?.id && (
+              <Button
+                type="button"
+                variant="secondary"
+                onClick={() => {
+                  const servsMapeados = itensList
+                    .filter((i: any) => Boolean(i.servico_id))
+                    .map((i: any) => ({
+                      servico_id: i.servico_id,
+                      nome: i.servicos?.nome || i.servico_nome || 'Serviço',
+                      duracao_minutos: Number(i.duracao_minutos || i.servicos?.duracao_minutos || 60),
+                      valor: Number(i.preco_estimado ?? 0),
+                    }));
+
+                  setAgendamentoParaRetroativo({
+                    id: agendamento.id,
+                    numero_os: agendamento.numero_os ?? null,
+                    cliente_id: agendamento.cliente_id ?? null,
+                    veiculo_id: agendamento.veiculo_id ?? null,
+                    inicio: agendamento.inicio ?? null,
+                    duracao_total: agendamento.duracao_total ?? agendamento.duracao_minutos ?? null,
+                    observacoes: agendamento.observacoes ?? null,
+                    servicos: servsMapeados,
+                  });
+                }}
+                className="flex items-center gap-1.5 text-[12px] border-amber-500/40 text-amber-300 hover:bg-amber-500/10"
+                title="Concluir este agendamento como lançamento retroativo mantendo a mesma OS"
+              >
+                <Clock size={14} />
+                <span>
+                  Lançar Retroativo{agendamento.numero_os ? ` (${formatarOS(agendamento.numero_os)})` : ''}
+                </span>
+              </Button>
+            )}
+
             <Button
               type="button"
               variant={agendamento.status === 'nao_compareceu' ? 'primary' : 'secondary'}
@@ -1398,6 +1439,17 @@ export const PainelAgendamento: React.FC<PainelAgendamentoProps> = ({
           onClose={() => setShowModalPularVistoria(false)}
           onConfirm={handleConfirmarPularVistoria}
           loading={pularLoading}
+        />
+
+        <ModalLancarServicoRetroativo
+          isOpen={Boolean(agendamentoParaRetroativo)}
+          agendamentoInicial={agendamentoParaRetroativo}
+          onClose={() => setAgendamentoParaRetroativo(null)}
+          onSuccess={() => {
+            setAgendamentoParaRetroativo(null);
+            onSuccess();
+            onClose();
+          }}
         />
       </div>
     </Modal>

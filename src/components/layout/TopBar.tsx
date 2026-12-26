@@ -15,6 +15,7 @@ const routeNames: Record<string, string> = {
   '/dashboard': 'Dashboard',
   '/hoje': 'Agenda',
   '/agenda': 'Agenda',
+  '/ordens-servico': 'Ordens de Serviço',
   '/clientes': 'Clientes',
   '/orcamentos': 'Orçamentos',
   '/servicos': 'Serviços',

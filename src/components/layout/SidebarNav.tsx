@@ -20,6 +20,7 @@ import {
   Award,
   Sparkles,
   Lock,
+  ClipboardList,
 } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 import { usePermissao } from '../../hooks/usePermissao';
@@ -98,6 +99,7 @@ export const SidebarNav: React.FC = () => {
       itens: [
         { path: '/', label: 'Dashboard', icon: LayoutDashboard, visible: !isOperador },
         { path: '/agenda', label: 'Agenda', icon: CalendarDays, visible: true, featureKey: 'agenda' },
+        { path: '/ordens-servico', label: 'Ordens de Serviço', icon: ClipboardList, visible: true, featureKey: 'agenda' },
         { path: '/clientes', label: 'Clientes', icon: Users, visible: true, featureKey: 'clientes_veiculos' },
         { path: '/orcamentos', label: 'Orçamentos', icon: FileText, visible: podeVerFinanceiro() },
         { path: '/servicos', label: 'Serviços', icon: SprayCan, visible: podeGerirServicos(), featureKey: 'servicos_catalogo' },

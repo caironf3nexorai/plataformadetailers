@@ -1664,7 +1664,10 @@ export const Agenda: React.FC<AgendaProps> = ({ abaInicial = 'hoje' }) => {
       : null
   );
 
+  const isRotaOrdensServico = location.pathname === '/ordens-servico';
+
   const [activeTab, setActiveTab] = useState<'hoje' | 'agenda' | 'historico'>(() => {
+    if (isRotaOrdensServico) return 'historico';
     if (isNovoAgendamentoRequested || paramAgendamentoId || paramAba === 'agenda') return 'agenda';
     if (paramAba === 'historico') return 'historico';
     if (paramAba === 'hoje') return 'hoje';
@@ -1672,6 +1675,12 @@ export const Agenda: React.FC<AgendaProps> = ({ abaInicial = 'hoje' }) => {
     if (saved === 'hoje' || saved === 'agenda' || saved === 'historico') return saved;
     return abaInicial;
   });
+
+  useEffect(() => {
+    if (isRotaOrdensServico) {
+      setActiveTab('historico');
+    }
+  }, [isRotaOrdensServico]);
 
   useEffect(() => {
     let paramsMudaram = false;
@@ -1728,7 +1737,7 @@ export const Agenda: React.FC<AgendaProps> = ({ abaInicial = 'hoje' }) => {
           items={[
             { id: 'hoje', label: 'Resumo de Hoje', icon: LayoutDashboard },
             { id: 'agenda', label: 'Agenda Completa', icon: CalendarDays },
-            { id: 'historico', label: 'Histórico', icon: History },
+            { id: 'historico', label: 'Ordens de Serviço', icon: History },
           ]}
           activeId={activeTab}
           onChange={(id) => setActiveTab(id as 'hoje' | 'agenda' | 'historico')}

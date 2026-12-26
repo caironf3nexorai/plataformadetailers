@@ -180,6 +180,8 @@ function App() {
                 <Route path="dashboard" element={<Dashboard />} />
                 <Route path="hoje" element={<Agenda abaInicial="hoje" />} />
                 <Route path="agenda" element={<Agenda abaInicial="hoje" />} />
+                <Route path="ordens-servico" element={<Agenda abaInicial="historico" />} />
+                <Route path="os" element={<Navigate to="/ordens-servico" replace />} />
                 <Route path="clientes" element={<Clientes />} />
                 <Route path="clientes/:id" element={<DetalheCliente />} />
                 <Route path="veiculos/:id" element={<DetalheVeiculo />} />

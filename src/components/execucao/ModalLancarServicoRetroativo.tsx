@@ -9,7 +9,7 @@ import { CadastroRapidoModal } from '../clientes/CadastroRapidoModal';
 import { useAuth } from '../../contexts/AuthContext';
 import { useToast } from '../../contexts/ToastContext';
 import { supabase } from '../../lib/supabase';
-import { formatarMoeda } from '../../utils/formatters';
+import { formatarMoeda, formatarOS } from '../../utils/formatters';
 import {
   calcularResumoComboCategoria,
   obterPrecoComboNaCategoria,
@@ -81,16 +81,41 @@ interface ProdutoItemConsumo {
   custo_unitario: number;
 }
 
+export interface AgendamentoParaRetroativo {
+  id: string;
+  numero_os?: number | null;
+  cliente_id?: string | null;
+  veiculo_id?: string | null;
+  inicio?: string | null;
+  duracao_total?: number | null;
+  observacoes?: string | null;
+  servicos?: Array<{
+    servico_id: string;
+    nome: string;
+    duracao_minutos?: number | null;
+    valor?: number | null;
+  }>;
+}
+
 interface ModalLancarServicoRetroativoProps {
   isOpen: boolean;
   onClose: () => void;
   onSuccess?: (resultado: { agendamentoId: string; execucaoId: string; numeroOS: number }) => void;
+  agendamentoInicial?: AgendamentoParaRetroativo | null;
+}
+
+function formatIsoParaDatetimeLocal(iso?: string | null): string {
+  const d = iso ? new Date(iso) : new Date();
+  const base = isNaN(d.getTime()) ? new Date() : d;
+  const local = new Date(base.getTime() - base.getTimezoneOffset() * 60000);
+  return local.toISOString().slice(0, 16);
 }
 
 export const ModalLancarServicoRetroativo: React.FC<ModalLancarServicoRetroativoProps> = ({
   isOpen,
   onClose,
   onSuccess,
+  agendamentoInicial = null,
 }) => {
   const { tenant } = useAuth();
   const { showSuccess, showError } = useToast();
@@ -346,7 +371,48 @@ export const ModalLancarServicoRetroativo: React.FC<ModalLancarServicoRetroativo
     carregarTudo();
   }, [isOpen, tenant]);
 
-  // Atualiza veículos quando cliente muda
+  // Pré-preenche automaticamente quando o modal é aberto a partir de um agendamento existente (mantendo a mesma OS)
+  useEffect(() => {
+    if (!isOpen) return;
+
+    if (agendamentoInicial) {
+      setDataHora(formatIsoParaDatetimeLocal(agendamentoInicial.inicio));
+      setClienteId(agendamentoInicial.cliente_id || '');
+      setVeiculoId(agendamentoInicial.veiculo_id || '');
+      setObservacoes(agendamentoInicial.observacoes || '');
+      setProdutosConsumidos([]);
+      setUsarCreditoClube(false);
+
+      const servsIniciais = (agendamentoInicial.servicos || [])
+        .filter((s) => Boolean(s.servico_id))
+        .map((s) => ({
+          servico_id: s.servico_id,
+          nome: s.nome || 'Serviço',
+          duracao_minutos: Number(s.duracao_minutos) > 0 ? Number(s.duracao_minutos) : 60,
+          valor: Number(s.valor) || 0,
+        }));
+      setServicosSelecionados(servsIniciais);
+
+      if (agendamentoInicial.duracao_total && Number(agendamentoInicial.duracao_total) > 0) {
+        setTempoExecucaoMinutos(Number(agendamentoInicial.duracao_total));
+        setDuracaoCustomizada(true);
+      } else {
+        setDuracaoCustomizada(false);
+      }
+    } else {
+      setDataHora(formatIsoParaDatetimeLocal(null));
+      setClienteId('');
+      setVeiculoId('');
+      setServicosSelecionados([]);
+      setProdutosConsumidos([]);
+      setObservacoes('');
+      setDuracaoCustomizada(false);
+      setTempoExecucaoMinutos(60);
+      setUsarCreditoClube(false);
+    }
+  }, [isOpen, agendamentoInicial]);
+
+  // Atualiza veículos quando cliente muda (preservando veiculoId pré-selecionado do agendamento)
   useEffect(() => {
     if (!clienteId) {
       setVeiculos([]);
@@ -359,13 +425,14 @@ export const ModalLancarServicoRetroativo: React.FC<ModalLancarServicoRetroativo
       const vList = (c as any).veiculos as Veiculo[];
       setVeiculos(vList);
       if (vList.length > 0) {
-        setVeiculoId(vList[0].id);
+        setVeiculoId((prev) =>
+          prev && vList.some((v) => v.id === prev) ? prev : vList[0].id
+        );
       } else {
         setVeiculoId('');
       }
     } else {
       setVeiculos([]);
-      setVeiculoId('');
     }
   }, [clienteId, clientes]);
 
@@ -789,6 +856,7 @@ export const ModalLancarServicoRetroativo: React.FC<ModalLancarServicoRetroativo
         p_observacoes: observacoes.trim() || null,
         p_tempo_execucao_minutos: tempoExecucaoMinutos,
         p_consumos: consumosPayload,
+        p_agendamento_id: agendamentoInicial?.id || null,
       });
 
       if (error) throw error;
@@ -834,7 +902,11 @@ export const ModalLancarServicoRetroativo: React.FC<ModalLancarServicoRetroativo
       <Modal
       isOpen={isOpen}
       onClose={onClose}
-      title="Lançar Serviço Já Realizado"
+      title={
+        agendamentoInicial
+          ? `Lançar Retroativo — ${agendamentoInicial.numero_os ? formatarOS(agendamentoInicial.numero_os) : 'Agendamento'}`
+          : 'Lançar Serviço Já Realizado'
+      }
       icon={<Sparkles size={20} className="text-amber-500" />}
       maxWidth="2xl"
     >
@@ -843,11 +915,27 @@ export const ModalLancarServicoRetroativo: React.FC<ModalLancarServicoRetroativo
         <div className="p-3.5 bg-amber-500/10 border border-amber-500/30 rounded-xl flex items-start gap-3 text-xs text-amber-200">
           <Clock size={18} className="text-amber-400 shrink-0 mt-0.5" />
           <div className="space-y-0.5">
-            <p className="font-semibold text-amber-300">Lançamento Retroativo / Atendimento Concluído</p>
-            <p className="text-vapor-300">
-              Ideal para registrar serviços realizados na correria ou fora do sistema. O atendimento já nascerá
-              concluído, com número de OS, comissão calculada e faturamento registrado na data informada.
-            </p>
+            {agendamentoInicial ? (
+              <>
+                <p className="font-semibold text-amber-300">
+                  Concluindo Agendamento Existente •{' '}
+                  <span className="font-mono">
+                    {agendamentoInicial.numero_os ? formatarOS(agendamentoInicial.numero_os) : 'OS'}
+                  </span>
+                </p>
+                <p className="text-vapor-300">
+                  Os dados do agendamento já vieram preenchidos e o mesmo número de OS será mantido (sem duplicar). Confira valores, tempo real, produtos e pagamento para concluir.
+                </p>
+              </>
+            ) : (
+              <>
+                <p className="font-semibold text-amber-300">Lançamento Retroativo / Atendimento Concluído</p>
+                <p className="text-vapor-300">
+                  Ideal para registrar serviços realizados na correria ou fora do sistema. O atendimento já nascerá
+                  concluído, com número de OS, comissão calculada e faturamento registrado na data informada.
+                </p>
+              </>
+            )}
           </div>
         </div>
 

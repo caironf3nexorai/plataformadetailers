@@ -19,6 +19,8 @@ import {
   Building2,
   Loader2,
   MessageSquare,
+  Plus,
+  Play,
 } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { useAuth } from '../../contexts/AuthContext';
@@ -29,7 +31,7 @@ import { Button } from '../ui/Button';
 import { Badge } from '../ui/Badge';
 import { formatarData, formatarHora } from '../../utils/datas';
 import { formatarMoeda, formatarOS } from '../../utils/formatters';
-import { formatarDuracao } from '../../utils/agenda';
+import { formatarDuracao, obterLinkAgendaAgendamento } from '../../utils/agenda';
 import { navegarParaAtendimento } from '../../utils/navegacaoAtendimento';
 import {
   montarUrlAvaliacaoPublica,
@@ -37,17 +39,31 @@ import {
 } from '../../utils/avaliacoes';
 import { montarLinkWhatsapp } from '../../utils/whatsapp';
 import {
+  ModalLancarServicoRetroativo,
+  type AgendamentoParaRetroativo,
+} from '../execucao/ModalLancarServicoRetroativo';
+import {
   calcularIntervaloHistorico,
   obterBadgePagamentoHistorico,
+  obterBadgeStatusOS,
   listarEvidenciasAtendimento,
   formatarPlacaExibicao,
   type HistoricoAtendimentoItem,
   type HistoricoAtendimentosResumo,
   type PeriodoHistoricoPreset,
   type FiltroStatusHistorico,
+  type FiltroStatusOS,
 } from '../../utils/historicoAtendimentos';
 
 const PAGE_SIZE = 25;
+
+const STATUS_OS_OPTIONS: { id: FiltroStatusOS; label: string }[] = [
+  { id: 'todas', label: 'Todas as OS' },
+  { id: 'concluido', label: 'Concluídas' },
+  { id: 'nao_iniciadas', label: 'Não iniciadas' },
+  { id: 'em_andamento', label: 'Em andamento' },
+  { id: 'cancelado', label: 'Canceladas' },
+];
 
 const PERIODO_OPTIONS: { id: PeriodoHistoricoPreset; label: string }[] = [
   { id: 'todos', label: 'Todo o histórico' },
@@ -67,12 +83,13 @@ const STATUS_OPTIONS: { id: FiltroStatusHistorico; label: string }[] = [
 
 export const AbaHistoricoAtendimentos: React.FC = () => {
   const { tenant } = useAuth();
-  const { podeVerValor } = usePermissao();
+  const { podeVerValor, podeGerirServicos } = usePermissao();
   const { showToast } = useToast();
   const navigate = useNavigate();
 
   const [busca, setBusca] = useState('');
   const [buscaDebounced, setBuscaDebounced] = useState('');
+  const [statusOs, setStatusOs] = useState<FiltroStatusOS>('todas');
   const [periodo, setPeriodo] = useState<PeriodoHistoricoPreset>('todos');
   const [inicioCustom, setInicioCustom] = useState('');
   const [fimCustom, setFimCustom] = useState('');
@@ -84,12 +101,18 @@ export const AbaHistoricoAtendimentos: React.FC = () => {
     valor_total_encontrado: null,
     com_garantia: 0,
     sem_avaliacao: 0,
+    nao_iniciadas: 0,
   });
   const [temMais, setTemMais] = useState(false);
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
   const [pedindoAvaliacaoId, setPedindoAvaliacaoId] = useState<string | null>(null);
+
+  // Modal de lançamento retroativo (novo ou reaproveitando OS existente não iniciada)
+  const [showModalRetroativo, setShowModalRetroativo] = useState(false);
+  const [agendamentoRetroativo, setAgendamentoRetroativo] =
+    useState<AgendamentoParaRetroativo | null>(null);
 
   const reqSeqRef = useRef(0);
 
@@ -123,6 +146,7 @@ export const AbaHistoricoAtendimentos: React.FC = () => {
           p_status_pagamento: statusFiltro,
           p_limit: PAGE_SIZE,
           p_offset: offset,
+          p_status_os: statusOs,
         });
 
         if (reqId !== reqSeqRef.current) return;
@@ -143,8 +167,8 @@ export const AbaHistoricoAtendimentos: React.FC = () => {
         setTemMais(Boolean(payload?.tem_mais));
       } catch (err: any) {
         if (reqId !== reqSeqRef.current) return;
-        console.error('[AbaHistoricoAtendimentos] Erro ao carregar histórico:', err);
-        setErro(err?.message || 'Não foi possível carregar o histórico de atendimentos.');
+        console.error('[AbaHistoricoAtendimentos] Erro ao carregar OS:', err);
+        setErro(err?.message || 'Não foi possível carregar as Ordens de Serviço.');
       } finally {
         if (reqId === reqSeqRef.current) {
           setLoading(false);
@@ -152,7 +176,7 @@ export const AbaHistoricoAtendimentos: React.FC = () => {
         }
       }
     },
-    [tenant?.id, buscaDebounced, periodo, inicioCustom, fimCustom, statusFiltro]
+    [tenant?.id, buscaDebounced, periodo, inicioCustom, fimCustom, statusFiltro, statusOs]
   );
 
   useEffect(() => {
@@ -162,6 +186,7 @@ export const AbaHistoricoAtendimentos: React.FC = () => {
   const limparFiltros = () => {
     setBusca('');
     setBuscaDebounced('');
+    setStatusOs('todas');
     setPeriodo('todos');
     setInicioCustom('');
     setFimCustom('');
@@ -169,9 +194,32 @@ export const AbaHistoricoAtendimentos: React.FC = () => {
   };
 
   const temFiltroAtivo =
-    Boolean(buscaDebounced) || periodo !== 'todos' || statusFiltro !== 'todos';
+    Boolean(buscaDebounced) ||
+    statusOs !== 'todas' ||
+    periodo !== 'todos' ||
+    statusFiltro !== 'todos';
+
+  const abrirRetroativoDaOS = (item: HistoricoAtendimentoItem) => {
+    setAgendamentoRetroativo({
+      id: item.agendamento_id,
+      numero_os: item.numero_os,
+      cliente_id: item.cliente_id,
+      veiculo_id: item.veiculo_id,
+      inicio: item.agendado_em || item.data_referencia,
+      duracao_total: item.tempo_efetivo_minutos,
+      observacoes: item.agendamento_observacoes,
+      servicos: (item.servicos_detalhes || []).map((s) => ({
+        servico_id: s.servico_id,
+        nome: s.nome,
+        duracao_minutos: s.duracao_minutos,
+        valor: s.valor,
+      })),
+    });
+    setShowModalRetroativo(true);
+  };
 
   const handlePedirAvaliacao = async (item: HistoricoAtendimentoItem) => {
+    if (!item.execucao_id) return;
     setPedindoAvaliacaoId(item.execucao_id);
     try {
       const { data, error } = await supabase.rpc('gerar_link_avaliacao_execucao', {
@@ -206,7 +254,7 @@ export const AbaHistoricoAtendimentos: React.FC = () => {
 
       setItens((prev) =>
         prev.map((row) =>
-          row.execucao_id === item.execucao_id
+          row.agendamento_id === item.agendamento_id
             ? { ...row, avaliacao_token: token, avaliacao_status: row.avaliacao_status || 'pendente_envio' }
             : row
         )
@@ -221,27 +269,44 @@ export const AbaHistoricoAtendimentos: React.FC = () => {
 
   return (
     <div className="flex flex-col gap-5 max-w-full overflow-x-hidden pb-12">
-      {/* Cabeçalho Explicativo */}
+      {/* Cabeçalho */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div>
           <h2 className="text-lg sm:text-xl font-display font-bold text-vapor-100">
-            Histórico de Atendimentos Realizados
+            Todas as Ordens de Serviço (OS)
           </h2>
           <p className="text-sm text-vapor-400 leading-snug">
-            Pesquise em todo o histórico por nome do cliente, placa, modelo, nº da OS ou serviço executado.
+            Consulte todas as OS lançadas no sistema por nº da OS, cliente, placa ou serviço — e conclua agendamentos não iniciados como retroativo sem duplicar OS.
           </p>
         </div>
-        {temFiltroAtivo && (
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={limparFiltros}
-            className="self-start sm:self-auto min-h-[44px]"
-          >
-            <RotateCcw className="w-4 h-4 mr-1.5" />
-            Limpar filtros
-          </Button>
-        )}
+
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          {temFiltroAtivo && (
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={limparFiltros}
+              className="min-h-[44px]"
+            >
+              <RotateCcw className="w-4 h-4 mr-1.5" />
+              Limpar filtros
+            </Button>
+          )}
+          {podeGerirServicos() && (
+            <Button
+              variant="primary"
+              size="sm"
+              onClick={() => {
+                setAgendamentoRetroativo(null);
+                setShowModalRetroativo(true);
+              }}
+              className="min-h-[44px] font-semibold"
+            >
+              <Plus className="w-4 h-4 mr-1" />
+              Lançar Retroativo
+            </Button>
+          )}
+        </div>
       </div>
 
       {/* Busca Principal + Filtros Rápidos */}
@@ -253,7 +318,7 @@ export const AbaHistoricoAtendimentos: React.FC = () => {
             value={busca}
             onChange={(e) => setBusca(e.target.value)}
             placeholder="Buscar cliente, placa (ex: ABC1D23), modelo, OS #17 ou serviço..."
-            aria-label="Buscar no histórico de atendimentos"
+            aria-label="Buscar em todas as Ordens de Serviço"
             className="w-full min-h-[48px] pl-11 pr-11 py-2.5 bg-graphite-900 border border-graphite-600 rounded-xl text-sm text-vapor-100 placeholder:text-vapor-500 focus:outline-none focus:border-amber-500 transition-colors"
           />
           {busca && (
@@ -268,16 +333,19 @@ export const AbaHistoricoAtendimentos: React.FC = () => {
           )}
         </div>
 
-        {/* Linha de Períodos */}
+        {/* Filtro por Status da OS */}
         <div className="flex flex-col gap-2.5">
           <div className="flex items-center gap-1.5 overflow-x-auto pb-1 -mx-1 px-1">
-            {PERIODO_OPTIONS.map((opt) => {
-              const active = periodo === opt.id;
+            <span className="text-[11px] font-mono uppercase tracking-wider text-vapor-500 mr-1 shrink-0">
+              Status OS:
+            </span>
+            {STATUS_OS_OPTIONS.map((opt) => {
+              const active = statusOs === opt.id;
               return (
                 <button
                   key={opt.id}
                   type="button"
-                  onClick={() => setPeriodo(opt.id)}
+                  onClick={() => setStatusOs(opt.id)}
                   className={`shrink-0 min-h-[40px] px-3.5 py-1.5 rounded-lg text-xs font-semibold border transition-colors ${
                     active
                       ? 'bg-amber-500/15 border-amber-500 text-amber-400'
@@ -290,7 +358,30 @@ export const AbaHistoricoAtendimentos: React.FC = () => {
             })}
           </div>
 
-          {/* Seletor de datas personalizadas */}
+          {/* Linha de Períodos */}
+          <div className="flex items-center gap-1.5 overflow-x-auto pb-1 -mx-1 px-1 border-t border-graphite-700/70 pt-2.5">
+            <span className="text-[11px] font-mono uppercase tracking-wider text-vapor-500 mr-1 shrink-0">
+              Período:
+            </span>
+            {PERIODO_OPTIONS.map((opt) => {
+              const active = periodo === opt.id;
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => setPeriodo(opt.id)}
+                  className={`shrink-0 min-h-[38px] px-3 py-1 rounded-lg text-xs font-medium border transition-colors ${
+                    active
+                      ? 'bg-vapor-100 text-graphite-950 border-vapor-100 font-semibold'
+                      : 'bg-graphite-900/50 border-graphite-700 text-vapor-300 hover:border-graphite-500'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              );
+            })}
+          </div>
+
           {periodo === 'personalizado' && (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
               <label className="flex flex-col gap-1 text-xs text-vapor-400">
@@ -314,10 +405,10 @@ export const AbaHistoricoAtendimentos: React.FC = () => {
             </div>
           )}
 
-          {/* Filtros de status */}
+          {/* Filtros de Pagamento / Avaliação */}
           <div className="flex items-center gap-1.5 overflow-x-auto pb-1 -mx-1 px-1 border-t border-graphite-700/70 pt-2.5">
             <span className="text-[11px] font-mono uppercase tracking-wider text-vapor-500 mr-1 shrink-0">
-              Situação:
+              Financeiro:
             </span>
             {STATUS_OPTIONS.map((opt) => {
               const active = statusFiltro === opt.id;
@@ -328,7 +419,7 @@ export const AbaHistoricoAtendimentos: React.FC = () => {
                   onClick={() => setStatusFiltro(opt.id)}
                   className={`shrink-0 min-h-[38px] px-3 py-1 rounded-lg text-xs font-medium border transition-colors ${
                     active
-                      ? 'bg-vapor-100 text-graphite-950 border-vapor-100 font-semibold'
+                      ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500 font-semibold'
                       : 'bg-graphite-900/50 border-graphite-700 text-vapor-300 hover:border-graphite-500'
                   }`}
                 >
@@ -344,7 +435,7 @@ export const AbaHistoricoAtendimentos: React.FC = () => {
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         <Card className="p-3.5 bg-graphite-800/60 border-graphite-700/80">
           <div className="text-[11px] font-mono uppercase tracking-wider text-vapor-400">
-            Atendimentos
+            OS Encontradas
           </div>
           <div className="text-xl font-display font-bold text-vapor-100 mt-1">
             {resumo.total_encontrados}
@@ -354,7 +445,7 @@ export const AbaHistoricoAtendimentos: React.FC = () => {
         {podeVerValor() && (
           <Card className="p-3.5 bg-graphite-800/60 border-graphite-700/80">
             <div className="text-[11px] font-mono uppercase tracking-wider text-vapor-400">
-              Total no Filtro
+              Valor no Filtro
             </div>
             <div className="text-xl font-display font-bold text-mint-400 mt-1 truncate">
               {formatarMoeda(resumo.valor_total_encontrado ?? 0)}
@@ -362,14 +453,25 @@ export const AbaHistoricoAtendimentos: React.FC = () => {
           </Card>
         )}
 
-        <Card className="p-3.5 bg-graphite-800/60 border-graphite-700/80">
-          <div className="text-[11px] font-mono uppercase tracking-wider text-vapor-400">
-            Com Garantia
+        <button
+          type="button"
+          onClick={() =>
+            setStatusOs((prev) => (prev === 'nao_iniciadas' ? 'todas' : 'nao_iniciadas'))
+          }
+          className={`text-left p-3.5 rounded-xl border transition-colors ${
+            statusOs === 'nao_iniciadas'
+              ? 'bg-amber-500/15 border-amber-500'
+              : 'bg-graphite-800/60 border-graphite-700/80 hover:border-amber-500/50'
+          }`}
+        >
+          <div className="text-[11px] font-mono uppercase tracking-wider text-amber-400">
+            Não Iniciadas
           </div>
-          <div className="text-xl font-display font-bold text-vapor-100 mt-1">
-            {resumo.com_garantia}
+          <div className="text-xl font-display font-bold text-vapor-100 mt-1 flex items-center justify-between">
+            <span>{resumo.nao_iniciadas ?? 0}</span>
+            <Clock className="w-4 h-4 text-amber-400" />
           </div>
-        </Card>
+        </button>
 
         <button
           type="button"
@@ -392,11 +494,11 @@ export const AbaHistoricoAtendimentos: React.FC = () => {
         </button>
       </div>
 
-      {/* Estados de Carregamento / Erro / Vazio */}
+      {/* Estados */}
       {loading ? (
         <div className="flex flex-col items-center justify-center py-16 gap-3 text-vapor-400">
           <Loader2 className="w-7 h-7 animate-spin text-amber-500" />
-          <span className="text-sm font-mono">Buscando atendimentos...</span>
+          <span className="text-sm font-mono">Carregando Ordens de Serviço...</span>
         </div>
       ) : erro ? (
         <Card className="p-6 bg-flare-500/10 border-flare-500/30 text-center flex flex-col items-center gap-3">
@@ -411,17 +513,17 @@ export const AbaHistoricoAtendimentos: React.FC = () => {
           <FileText className="w-10 h-10 text-vapor-500" />
           <div className="space-y-1">
             <h3 className="text-base font-semibold text-vapor-100">
-              Nenhum atendimento encontrado
+              Nenhuma Ordem de Serviço encontrada
             </h3>
             <p className="text-sm text-vapor-400 max-w-md">
               {temFiltroAtivo
-                ? 'Tente buscar por outra parte do nome, placa sem hífen ou amplie o período.'
-                : 'Assim que você concluir o primeiro atendimento, todo o histórico aparecerá aqui.'}
+                ? 'Tente buscar por outra parte do nome, placa sem hífen, nº da OS ou limpe os filtros.'
+                : 'Todas as OS criadas pela agenda, catálogo online ou lançamento retroativo aparecerão aqui.'}
             </p>
           </div>
           {temFiltroAtivo && (
             <Button variant="secondary" size="sm" onClick={limparFiltros} className="mt-1">
-              Mostrar todo o histórico
+              Mostrar todas as OS
             </Button>
           )}
         </Card>
@@ -429,21 +531,30 @@ export const AbaHistoricoAtendimentos: React.FC = () => {
         <div className="flex flex-col gap-3">
           {itens.map((item) => {
             const pagBadge = obterBadgePagamentoHistorico(item.pagamento_status);
+            const statusOsBadge = obterBadgeStatusOS(item.status_os);
             const evidencias = listarEvidenciasAtendimento(item);
             const obsTexto = (item.observacoes_saida || item.agendamento_observacoes || '').trim();
             const placaFmt = formatarPlacaExibicao(item.veiculo_placa);
+            const podeLancarRetroativo =
+              podeGerirServicos() &&
+              ['agendado', 'aguardando_confirmacao', 'confirmado', 'nao_compareceu'].includes(
+                item.status_os
+              ) &&
+              !item.execucao_id;
 
             return (
               <Card
-                key={item.execucao_id}
+                key={item.agendamento_id}
                 className="p-4 bg-graphite-800/80 border-graphite-700 hover:border-graphite-500 transition-colors flex flex-col gap-3.5"
               >
-                {/* Linha 1: OS + Data/Hora + Badges de Valor/Pagamento/Avaliação */}
+                {/* Linha 1: OS + Status OS + Data/Hora + Valor/Pagamento */}
                 <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 border-b border-graphite-700/70 pb-3">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="inline-flex items-center px-2.5 py-1 rounded-md bg-amber-500/15 border border-amber-500/35 text-amber-400 font-mono text-xs font-bold">
                       {item.numero_os ? formatarOS(item.numero_os) : 'OS S/N'}
                     </span>
+
+                    <Badge tone={statusOsBadge.tone}>{statusOsBadge.label}</Badge>
 
                     <span className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-medium text-vapor-200">
                       <Calendar className="w-3.5 h-3.5 text-vapor-400 shrink-0" />
@@ -459,9 +570,7 @@ export const AbaHistoricoAtendimentos: React.FC = () => {
                       </span>
                     ) : null}
 
-                    {item.origem === 'retroativo' && (
-                      <Badge tone="vapor">Retroativo</Badge>
-                    )}
+                    {item.origem === 'retroativo' && <Badge tone="vapor">Retroativo</Badge>}
 
                     {item.is_conta_parceira && (
                       <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-glass-500/15 border border-glass-500/30 text-glass-300 text-[11px] font-medium">
@@ -478,10 +587,12 @@ export const AbaHistoricoAtendimentos: React.FC = () => {
                       </span>
                     )}
 
-                    <Badge tone={pagBadge.tone}>
-                      {pagBadge.label}
-                      {item.formas_resumo ? ` • ${item.formas_resumo}` : ''}
-                    </Badge>
+                    {item.status_os === 'concluido' && (
+                      <Badge tone={pagBadge.tone}>
+                        {pagBadge.label}
+                        {item.formas_resumo ? ` • ${item.formas_resumo}` : ''}
+                      </Badge>
+                    )}
 
                     {item.avaliacao_nota !== null && (
                       <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-500/15 border border-amber-500/30 text-amber-300 text-xs font-semibold">
@@ -492,7 +603,7 @@ export const AbaHistoricoAtendimentos: React.FC = () => {
                   </div>
                 </div>
 
-                {/* Linha 2: Cliente e Veículo (Placa destacada) */}
+                {/* Linha 2: Cliente e Veículo */}
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                   <div className="flex items-start gap-2.5 min-w-0">
                     <div className="w-8 h-8 rounded-lg bg-graphite-900 border border-graphite-700 flex items-center justify-center shrink-0 mt-0.5">
@@ -550,16 +661,16 @@ export const AbaHistoricoAtendimentos: React.FC = () => {
                   </div>
                 </div>
 
-                {/* Linha 3: O que foi feito (Serviços executados) */}
+                {/* Linha 3: Serviços */}
                 <div className="flex flex-col gap-1.5">
                   <div className="text-[11px] font-mono uppercase tracking-wider text-vapor-500">
-                    Serviços realizados
+                    Serviços da OS
                   </div>
                   <div className="flex flex-wrap gap-1.5">
                     {item.servicos.length > 0 ? (
                       item.servicos.map((srv, idx) => (
                         <span
-                          key={`${item.execucao_id}-srv-${idx}`}
+                          key={`${item.agendamento_id}-srv-${idx}`}
                           className="inline-flex items-center px-2.5 py-1 rounded-lg bg-graphite-900 border border-graphite-700 text-xs font-medium text-vapor-200 break-words"
                         >
                           {srv}
@@ -573,7 +684,7 @@ export const AbaHistoricoAtendimentos: React.FC = () => {
                   </div>
                 </div>
 
-                {/* Observações (se houver — útil para reclamações/detalhes específicos) */}
+                {/* Observações */}
                 {obsTexto && (
                   <div className="flex items-start gap-2 px-3 py-2 rounded-lg bg-graphite-900/80 border border-graphite-700/80 text-xs text-vapor-300">
                     <MessageSquare className="w-3.5 h-3.5 text-vapor-400 shrink-0 mt-0.5" />
@@ -581,7 +692,7 @@ export const AbaHistoricoAtendimentos: React.FC = () => {
                   </div>
                 )}
 
-                {/* Rodapé: Evidências registradas + Botões de ação */}
+                {/* Rodapé: Evidências + Ações por Status */}
                 <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pt-2 border-t border-graphite-700/70">
                   <div className="flex flex-wrap items-center gap-1.5">
                     {evidencias.length > 0 ? (
@@ -609,34 +720,75 @@ export const AbaHistoricoAtendimentos: React.FC = () => {
                   </div>
 
                   <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 shrink-0">
-                    {item.avaliacao_nota === null && (
+                    {podeLancarRetroativo && (
                       <Button
-                        variant="ghost"
+                        variant="primary"
                         size="sm"
-                        disabled={pedindoAvaliacaoId === item.execucao_id}
-                        onClick={() => handlePedirAvaliacao(item)}
-                        className="min-h-[48px] sm:min-h-[40px] border border-graphite-600"
+                        onClick={() => abrirRetroativoDaOS(item)}
+                        className="min-h-[48px] sm:min-h-[40px]"
                       >
-                        {pedindoAvaliacaoId === item.execucao_id ? (
-                          <Loader2 className="w-4 h-4 mr-1.5 animate-spin" />
-                        ) : (
-                          <Star className="w-4 h-4 mr-1.5 text-amber-400" />
-                        )}
-                        {item.avaliacao_token ? 'Reenviar Avaliação' : 'Pedir Avaliação'}
+                        <Clock className="w-4 h-4 mr-1.5" />
+                        Lançar como Retroativo
                       </Button>
                     )}
 
-                    <Button
-                      variant="primary"
-                      size="sm"
-                      onClick={() =>
-                        navegarParaAtendimento(navigate, item.execucao_id, item.agendamento_id)
-                      }
-                      className="min-h-[48px] sm:min-h-[40px]"
-                    >
-                      <ExternalLink className="w-4 h-4 mr-1.5" />
-                      Abrir Ficha da OS
-                    </Button>
+                    {item.status_os === 'em_andamento' && item.execucao_id && (
+                      <Button
+                        variant="primary"
+                        size="sm"
+                        onClick={() => navigate(`/execucao/${item.execucao_id}`)}
+                        className="min-h-[48px] sm:min-h-[40px]"
+                      >
+                        <Play className="w-4 h-4 mr-1.5" />
+                        Abrir Execução
+                      </Button>
+                    )}
+
+                    {item.status_os === 'concluido' && item.execucao_id && (
+                      <>
+                        {item.avaliacao_nota === null && (
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            disabled={pedindoAvaliacaoId === item.execucao_id}
+                            onClick={() => handlePedirAvaliacao(item)}
+                            className="min-h-[48px] sm:min-h-[40px] border border-graphite-600"
+                          >
+                            {pedindoAvaliacaoId === item.execucao_id ? (
+                              <Loader2 className="w-4 h-4 mr-1.5 animate-spin" />
+                            ) : (
+                              <Star className="w-4 h-4 mr-1.5 text-amber-400" />
+                            )}
+                            {item.avaliacao_token ? 'Reenviar Avaliação' : 'Pedir Avaliação'}
+                          </Button>
+                        )}
+                        <Button
+                          variant="primary"
+                          size="sm"
+                          onClick={() =>
+                            navegarParaAtendimento(navigate, item.execucao_id, item.agendamento_id)
+                          }
+                          className="min-h-[48px] sm:min-h-[40px]"
+                        >
+                          <ExternalLink className="w-4 h-4 mr-1.5" />
+                          Abrir Ficha da OS
+                        </Button>
+                      </>
+                    )}
+
+                    {item.status_os !== 'concluido' && (
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        onClick={() =>
+                          navigate(obterLinkAgendaAgendamento(item.agendamento_id, item.agendado_em))
+                        }
+                        className="min-h-[48px] sm:min-h-[40px]"
+                      >
+                        <Calendar className="w-4 h-4 mr-1.5" />
+                        Ver na Agenda
+                      </Button>
+                    )}
                   </div>
                 </div>
               </Card>
@@ -664,6 +816,21 @@ export const AbaHistoricoAtendimentos: React.FC = () => {
           )}
         </div>
       )}
+
+      {/* Modal Retroativo (Novo ou Reaproveitando Agendamento/OS) */}
+      <ModalLancarServicoRetroativo
+        isOpen={showModalRetroativo}
+        agendamentoInicial={agendamentoRetroativo}
+        onClose={() => {
+          setShowModalRetroativo(false);
+          setAgendamentoRetroativo(null);
+        }}
+        onSuccess={() => {
+          setShowModalRetroativo(false);
+          setAgendamentoRetroativo(null);
+          carregarHistorico(0, false);
+        }}
+      />
     </div>
   );
 };

@@ -10,12 +10,22 @@ export type PeriodoHistoricoPreset =
 
 export type FiltroStatusHistorico = 'todos' | 'pago' | 'em_aberto' | 'sem_avaliacao';
 
+export type FiltroStatusOS = 'todas' | 'concluido' | 'nao_iniciadas' | 'em_andamento' | 'cancelado';
+
 export type StatusPagamentoHistorico = 'pago' | 'parcial' | 'em_aberto' | 'sem_lancamento';
 
+export interface ServicoDetalheOS {
+  servico_id: string;
+  nome: string;
+  duracao_minutos: number;
+  valor: number;
+}
+
 export interface HistoricoAtendimentoItem {
-  execucao_id: string;
+  execucao_id: string | null;
   agendamento_id: string;
   numero_os: number | null;
+  status_os: string;
   data_referencia: string;
   agendado_em: string | null;
   iniciado_em: string | null;
@@ -37,6 +47,7 @@ export interface HistoricoAtendimentoItem {
   veiculo_ano: number | null;
   valor_total: number | null;
   servicos: string[];
+  servicos_detalhes?: ServicoDetalheOS[];
   tem_checkin: boolean;
   checkin_assinado: boolean;
   qtd_fotos: number;
@@ -53,6 +64,30 @@ export interface HistoricoAtendimentosResumo {
   valor_total_encontrado: number | null;
   com_garantia: number;
   sem_avaliacao: number;
+  nao_iniciadas?: number;
+}
+
+export function obterBadgeStatusOS(status?: string | null): {
+  label: string;
+  tone: 'mint' | 'amber' | 'glass' | 'flare' | 'vapor';
+} {
+  switch (status) {
+    case 'concluido':
+      return { label: 'Concluída', tone: 'mint' };
+    case 'em_andamento':
+      return { label: 'Em Andamento', tone: 'amber' };
+    case 'confirmado':
+      return { label: 'Confirmada', tone: 'glass' };
+    case 'agendado':
+    case 'aguardando_confirmacao':
+      return { label: 'Agendada', tone: 'vapor' };
+    case 'cancelado':
+      return { label: 'Cancelada', tone: 'flare' };
+    case 'nao_compareceu':
+      return { label: 'Não Compareceu', tone: 'flare' };
+    default:
+      return { label: status || 'OS', tone: 'vapor' };
+  }
 }
 
 export interface HistoricoAtendimentosResponse {
