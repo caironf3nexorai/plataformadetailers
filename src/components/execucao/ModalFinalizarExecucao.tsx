@@ -16,7 +16,9 @@ import {
   CreditCard,
   Percent,
   Calendar,
+  Crown,
 } from 'lucide-react';
+import type { CreditoClubeDisponivel } from '../../utils/clubeMensal';
 import type { ExecucaoFoto } from '../../types/execucao';
 import type { ProdutoParaConsumo, ItemConsumoExecucao } from '../../types/estoque';
 import { formatarMoeda, parseNumeroFlexivel } from '../../utils/formatters';
@@ -138,6 +140,41 @@ export const ModalFinalizarExecucao: React.FC<ModalFinalizarExecucaoProps> = ({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const [localPendingCount, setLocalPendingCount] = useState(pendingRequiredCount);
+  const [creditoClube, setCreditoClube] = useState<CreditoClubeDisponivel | null>(null);
+  const [usarCreditoClube, setUsarCreditoClube] = useState(false);
+
+  // Detecta automaticamente se o veículo/cliente deste atendimento possui crédito no Clube Mensal
+  useEffect(() => {
+    if (!isOpen || !agendamentoId || !tenantId || modoDefinirValorOnly) {
+      setCreditoClube(null);
+      setUsarCreditoClube(false);
+      return;
+    }
+    let ativo = true;
+    (async () => {
+      try {
+        const { data: ag } = await supabase
+          .from('agendamentos')
+          .select('cliente_id, veiculo_id')
+          .eq('id', agendamentoId)
+          .maybeSingle();
+        if (!ativo || !ag?.cliente_id) return;
+        const { data: cred } = await supabase.rpc('verificar_creditos_clube_veiculo', {
+          p_tenant: tenantId,
+          p_cliente_id: ag.cliente_id,
+          p_veiculo_id: ag.veiculo_id || null,
+        });
+        if (!ativo) return;
+        const parsed = cred as CreditoClubeDisponivel | null;
+        setCreditoClube(parsed?.possui_credito ? parsed : null);
+      } catch {
+        // Silencioso
+      }
+    })();
+    return () => {
+      ativo = false;
+    };
+  }, [isOpen, agendamentoId, tenantId, modoDefinirValorOnly]);
   const [marcandoTodos, setMarcandoTodos] = useState(false);
   const [ignorarPendencias, setIgnorarPendencias] = useState(false);
   const [expandirPendentes, setExpandirPendentes] = useState(false);
@@ -939,6 +976,21 @@ export const ModalFinalizarExecucao: React.FC<ModalFinalizarExecucaoProps> = ({
 
       if (concErr) throw concErr;
 
+      // Abate crédito do Clube Mensal caso selecionado na finalização
+      if (usarCreditoClube && creditoClube?.ciclo_id) {
+        try {
+          await supabase.rpc('consumir_credito_clube_mensal', {
+            p_tenant: tenantId,
+            p_ciclo_id: creditoClube.ciclo_id,
+            p_agendamento_id: agendamentoId,
+            p_execucao_id: execucaoId,
+            p_observacao: 'Crédito abatido na finalização da OS',
+          });
+        } catch (clubErr) {
+          console.warn('[ModalFinalizarExecucao] Aviso ao abater crédito clube:', clubErr);
+        }
+      }
+
       registrarAcaoUsuario('Finalizou Execução de OS');
 
       concluiuRef.current = true;
@@ -1005,6 +1057,54 @@ export const ModalFinalizarExecucao: React.FC<ModalFinalizarExecucaoProps> = ({
             </div>
           </div>
         </div>
+
+        {/* Abatimento Automático de Crédito — Clube Mensal */}
+        {creditoClube?.possui_credito && !modoDefinirValorOnly && (
+          <div
+            className={`p-3.5 rounded-lg border flex flex-col sm:flex-row sm:items-center justify-between gap-3 w-full box-border ${
+              usarCreditoClube
+                ? 'bg-emerald-500/15 border-emerald-500/50'
+                : 'bg-amber-500/10 border-amber-500/40'
+            }`}
+          >
+            <div className="flex items-start gap-2.5 min-w-0">
+              <Crown size={18} className="text-amber-400 shrink-0 mt-0.5" />
+              <div className="text-xs min-w-0">
+                <div className="font-bold text-vapor-100 break-words">
+                  Clube Mensal: {creditoClube.plano_nome} ({creditoClube.creditos_restantes} de {creditoClube.creditos_totais} créditos)
+                </div>
+                <p className="text-vapor-300 mt-0.5 leading-snug">
+                  Usar 1 crédito zera a cobrança na entrega mantendo o custo real de produtos e box no DRE.
+                </p>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => {
+                const proximo = !usarCreditoClube;
+                setUsarCreditoClube(proximo);
+                if (proximo) {
+                  setItensPreco((prev) =>
+                    prev.map((it, idx) =>
+                      idx === 0 || (creditoClube.servico_nome && it.servico_nome.toLowerCase() === creditoClube.servico_nome.toLowerCase())
+                        ? { ...it, valor_final: 0, motivo: `Crédito Clube Mensal (${creditoClube.plano_nome})` }
+                        : it
+                    )
+                  );
+                  setPagamentosLancados([]);
+                }
+              }}
+              className={`shrink-0 min-h-[42px] px-3.5 py-1.5 rounded-lg text-xs font-bold border transition-colors ${
+                usarCreditoClube
+                  ? 'bg-emerald-500 text-graphite-950 border-emerald-400'
+                  : 'bg-amber-500 text-graphite-950 border-amber-400 hover:bg-amber-400'
+              }`}
+            >
+              {usarCreditoClube ? '✓ Usando 1 Crédito' : 'Usar 1 Crédito'}
+            </button>
+          </div>
+        )}
 
         {localPendingCount > 0 && (
           <div className="p-3.5 sm:p-4 bg-flare-400/10 border border-flare-400/30 rounded-lg flex flex-col gap-3 text-flare-400 w-full min-w-0 max-w-full box-border">

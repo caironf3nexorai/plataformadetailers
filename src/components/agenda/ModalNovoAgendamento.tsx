@@ -14,8 +14,10 @@ import {
   AlertTriangle,
   CheckCircle2,
   CalendarX,
-  Clock
+  Clock,
+  Crown
 } from 'lucide-react';
+import type { CreditoClubeDisponivel } from '../../utils/clubeMensal';
 import type { HorarioDisponivel } from '../../types/agenda';
 import { traduzirMotivoIndisponivel, formatarHoraCurta, formatarDuracao, calcularTermino } from '../../utils/agenda';
 import { formatValorMoeda } from '../../utils/precos';
@@ -118,6 +120,29 @@ export const ModalNovoAgendamento: React.FC<ModalNovoAgendamentoProps> = ({
   // Serviços e Combos
   const [servicosList, setServicosList] = useState<any[]>([]);
   const [combosList, setCombosList] = useState<any[]>([]);
+  const [creditoClube, setCreditoClube] = useState<CreditoClubeDisponivel | null>(null);
+
+  useEffect(() => {
+    let ativo = true;
+    if (!tenant?.id || !selectedCliente?.id) {
+      setCreditoClube(null);
+      return;
+    }
+    supabase
+      .rpc('verificar_creditos_clube_veiculo', {
+        p_tenant: tenant.id,
+        p_cliente_id: selectedCliente.id,
+        p_veiculo_id: selectedVeiculo?.id || null,
+      })
+      .then(({ data }) => {
+        if (!ativo) return;
+        const parsed = data as CreditoClubeDisponivel | null;
+        setCreditoClube(parsed?.possui_credito ? parsed : null);
+      });
+    return () => {
+      ativo = false;
+    };
+  }, [tenant?.id, selectedCliente?.id, selectedVeiculo?.id]);
   const [selectedItens, setSelectedItens] = useState<ItemSelecionado[]>([]);
 
   // Data e Horário
@@ -784,6 +809,24 @@ export const ModalNovoAgendamento: React.FC<ModalNovoAgendamentoProps> = ({
           {/* PASSO 3: SERVIÇOS & COMBOS (MÚLTIPLA ESCOLHA) */}
           {step === 3 && (
             <div className="flex flex-col gap-4">
+              {creditoClube?.possui_credito && (
+                <div className="p-3 rounded-lg bg-amber-500/10 border border-amber-500/40 flex items-start gap-2.5">
+                  <Crown size={17} className="text-amber-400 shrink-0 mt-0.5" />
+                  <div className="text-xs">
+                    <div className="font-bold text-vapor-100">
+                      Cliente do Clube Mensal: {creditoClube.plano_nome}
+                    </div>
+                    <div className="text-vapor-300 mt-0.5">
+                      Possui <strong className="text-amber-300">{creditoClube.creditos_restantes} de {creditoClube.creditos_totais}</strong> créditos livres este mês
+                      {creditoClube.servico_nome ? ` (${creditoClube.servico_nome})` : ''}
+                      {creditoClube.desconto_extras_percentual
+                        ? ` • ${creditoClube.desconto_extras_percentual}% OFF em serviços extras`
+                        : ''}. O crédito poderá ser abatido em 1 clique na finalização!
+                    </div>
+                  </div>
+                </div>
+              )}
+
               <SeletorServicos
                 categorias={categoriasList}
                 selectedCategoria={selectedCategoria}

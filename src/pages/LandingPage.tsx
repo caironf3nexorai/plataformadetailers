@@ -19,6 +19,9 @@ import {
   GraduationCap,
   Clock,
   AlertTriangle,
+  Crown,
+  Star,
+  Wallet,
 } from 'lucide-react';
 
 export const LandingPage: React.FC = () => {
@@ -58,6 +61,11 @@ export const LandingPage: React.FC = () => {
         'Preciso instalar aplicativo pesado no celular ou ter computador?',
       resposta:
         'Não precisa baixar nada pesado nem depender de computador! O NuvemWash abre direto no navegador de qualquer celular (iPhone ou Android), tablet ou notebook. Se quiser mais praticidade, você fixa o ícone na tela inicial do celular em segundos e abre com um toque.',
+    },
+    {
+      pergunta: 'Posso criar planos mensais (Clube VIP) para meus clientes lavarem todo mês?',
+      resposta:
+        'Sim! Com o Clube Mensal da Oficina você cria planos mensais, trimestrais ou semestrais com créditos por mês vinculados à placa do carro (para ninguém pagar plano de Hatch e trazer Caminhonete). Aceita PIX, Dinheiro, Débito e Crédito parcelado na sua maquininha já lançando as taxas certinhas no DRE, e abate os créditos automaticamente no box em 1 clique.',
     },
     {
       pergunta: 'Preciso cadastrar cartão de crédito para testar?',
@@ -505,7 +513,13 @@ export const LandingPage: React.FC = () => {
                 <li className="flex items-start gap-3">
                   <CheckCircle2 size={18} className="text-amber-400 shrink-0 mt-0.5" />
                   <span>
-                    <strong>Software + Ensino Prático de Gestão:</strong> Recupere clientes sumidos pelo histórico, economize até 35% em galões e aprenda precificação na prática com nossas aulas inclusas.
+                    <strong>Clube Mensal + Radar de Conversão:</strong> Transforme clientes frequentes em assinantes com receita fixa no dia 1 (créditos vinculados à placa e taxas de cartão no DRE) e reative sumidos pelo WhatsApp em 2 toques.
+                  </span>
+                </li>
+                <li className="flex items-start gap-3">
+                  <CheckCircle2 size={18} className="text-amber-400 shrink-0 mt-0.5" />
+                  <span>
+                    <strong>Escudo de Avaliações + Software + Ensino Prático:</strong> Notas abaixo de 3⭐ ficam privadas para você resolver, enquanto 4–5⭐ vão para seu catálogo e Google Maps — somado às aulas práticas de precificação inclusas.
                   </span>
                 </li>
               </ul>
@@ -515,7 +529,7 @@ export const LandingPage: React.FC = () => {
       </section>
 
       {/* ========================================================================= */}
-      {/* 5. OS 6 PILARES DO ECOSSISTEMA NUVEMWASH                                  */}
+      {/* 5. OS 9 PILARES DO ECOSSISTEMA NUVEMWASH                                  */}
       {/* ========================================================================= */}
       <section id="recursos" className="py-20">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
@@ -524,7 +538,7 @@ export const LandingPage: React.FC = () => {
               O Ecossistema Completo
             </span>
             <h2 className="font-display text-2xl sm:text-4xl font-bold text-vapor-100 uppercase mt-2">
-              Os 6 pilares para lucrar e blindar sua estética automotiva
+              Os 9 pilares para lucrar, fidelizar e blindar sua estética automotiva
             </h2>
             <p className="text-sm sm:text-base text-vapor-400 mt-3">
               Não é um sistema genérico de mecânica. É tecnologia prática somada a ensino de gestão, desenhada exclusivamente para lavagem técnica, polimento, higienização e vitrificação.
@@ -532,55 +546,134 @@ export const LandingPage: React.FC = () => {
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-            {/* Card 1: Orçamentos em 3 Níveis & Vitrine */}
+            {/* Card 1: Orçamentos em 3 Níveis, Combos 2.0 & Vitrine */}
             <div className="bg-graphite-900 border border-graphite-700/80 rounded-2xl p-6 flex flex-col justify-between hover:border-amber-500/50 transition-all group">
               <div>
                 <div className="w-12 h-12 rounded-xl bg-amber-500/15 text-amber-400 flex items-center justify-center mb-5 group-hover:scale-110 transition-transform">
                   <FileCheck size={24} />
                 </div>
                 <h3 className="font-display text-lg font-bold text-vapor-100 uppercase">
-                  1. Orçamentos em 3 Níveis & Vitrine
+                  1. Orçamentos 3 Níveis, Combos 2.0 & Vitrine
                 </h3>
                 <p className="text-xs sm:text-sm text-vapor-400 mt-2 leading-relaxed">
-                  Envie propostas digitais com 3 pacotes (Essencial, Recomendado e Completo) e assinatura com o dedo no celular. Receba também reservas na sua Vitrine Online com sinal via Pix direto para sua conta.
+                  Envie propostas em 3 pacotes com assinatura no celular, venda Combos com ancoragem &ldquo;De / Por&rdquo; e alerta de margem, e receba reservas na sua Vitrine Online 24h com sinal via Pix sem taxas.
                 </p>
               </div>
               <div className="mt-6 pt-4 border-t border-graphite-800 flex items-center gap-2 text-xs font-semibold text-amber-400">
-                <span>Ticket até 40% maior + Assinatura</span>
+                <span>Ticket até 40% maior + Combos De/Por</span>
                 <ArrowRight size={14} />
               </div>
             </div>
 
-            {/* Card 2: Check-in com Fotos & 27 Termos CDC */}
+            {/* Card 2: DESTAQUE — Clube Mensal da Oficina (Receita Recorrente) */}
+            <div className="bg-gradient-to-b from-emerald-950/30 via-graphite-900 to-graphite-900 border-2 border-emerald-500/50 rounded-2xl p-6 flex flex-col justify-between hover:border-emerald-400 transition-all group relative shadow-lg shadow-emerald-500/10">
+              <div className="absolute -top-3 right-5 px-3 py-0.5 rounded-full bg-emerald-500 text-graphite-950 font-sans text-[10px] font-extrabold uppercase tracking-wider shadow">
+                Receita Fixa Todo Dia 1
+              </div>
+              <div>
+                <div className="w-12 h-12 rounded-xl bg-emerald-500/20 border border-emerald-500/40 text-emerald-400 flex items-center justify-center mb-5 group-hover:scale-110 transition-transform">
+                  <Crown size={24} />
+                </div>
+                <h3 className="font-display text-lg font-bold text-emerald-300 uppercase">
+                  2. Clube Mensal da Oficina (Assinaturas)
+                </h3>
+                <p className="text-xs sm:text-sm text-vapor-200 mt-2 leading-relaxed">
+                  Crie planos mensais, trimestrais ou semestrais vinculados à placa do carro. Aceita PIX, Dinheiro, Débito e Crédito parcelado na sua maquininha (com taxas no DRE) e abate os créditos automaticamente no box.
+                </p>
+              </div>
+              <div className="mt-6 pt-4 border-t border-emerald-500/30 flex items-center gap-2 text-xs font-semibold text-emerald-300">
+                <span>Fidelização + Caixa Previsível</span>
+                <ArrowRight size={14} />
+              </div>
+            </div>
+
+            {/* Card 3: Escudo de Avaliações Verificadas & Google Maps */}
+            <div className="bg-graphite-900 border border-graphite-700/80 rounded-2xl p-6 flex flex-col justify-between hover:border-amber-500/50 transition-all group">
+              <div>
+                <div className="w-12 h-12 rounded-xl bg-amber-500/15 text-amber-400 flex items-center justify-center mb-5 group-hover:scale-110 transition-transform">
+                  <Star size={24} />
+                </div>
+                <h3 className="font-display text-lg font-bold text-vapor-100 uppercase">
+                  3. Central de Avaliações & Google Maps
+                </h3>
+                <p className="text-xs sm:text-sm text-vapor-400 mt-2 leading-relaxed">
+                  Peça avaliação no pós-entrega em 1 toque: notas abaixo de 3⭐ ficam retidas em privado para você tratar, enquanto clientes 4–5⭐ publicam no seu catálogo e colam o elogio direto no Google Maps.
+                </p>
+              </div>
+              <div className="mt-6 pt-4 border-t border-graphite-800 flex items-center gap-2 text-xs font-semibold text-amber-400">
+                <span>Escudo de Reputação + Prova Social</span>
+                <ArrowRight size={14} />
+              </div>
+            </div>
+
+            {/* Card 4: Check-in com Fotos, 27 Termos CDC & Histórico por Placa */}
             <div className="bg-graphite-900 border border-graphite-700/80 rounded-2xl p-6 flex flex-col justify-between hover:border-amber-500/50 transition-all group">
               <div>
                 <div className="w-12 h-12 rounded-xl bg-cyan-500/15 text-cyan-400 flex items-center justify-center mb-5 group-hover:scale-110 transition-transform">
                   <Camera size={24} />
                 </div>
                 <h3 className="font-display text-lg font-bold text-vapor-100 uppercase">
-                  2. Vistoria com Fotos & 27 Termos CDC
+                  4. Vistoria, 27 Termos CDC & Histórico
                 </h3>
                 <p className="text-xs sm:text-sm text-vapor-400 mt-2 leading-relaxed">
-                  Registre riscos, amassados e peças de entrada/saída no Acervo Digital e anexe automaticamente nossos 27 termos jurídicos e garantias prontos (polimento, motor, vitrificação, PPF) conforme o Código de Defesa do Consumidor.
+                  Registre riscos de entrada/saída com assinatura digital e 27 termos jurídicos prontos. Precisa conferir uma reclamação antiga? Busque em 2 segundos no Histórico Global por nome, placa ou nº da OS.
                 </p>
               </div>
               <div className="mt-6 pt-4 border-t border-graphite-800 flex items-center gap-2 text-xs font-semibold text-cyan-400">
                 <ShieldCheck size={15} className="shrink-0" />
-                <span>Blindagem Jurídica + Acervo Digital</span>
+                <span>Blindagem Jurídica + Busca por Placa</span>
               </div>
             </div>
 
-            {/* Card 3: Calculadora de Diluição Precisa */}
+            {/* Card 5: Raio-X do Lucro, Livro Caixa & Garagens Parceiras */}
+            <div className="bg-graphite-900 border border-graphite-700/80 rounded-2xl p-6 flex flex-col justify-between hover:border-amber-500/50 transition-all group">
+              <div>
+                <div className="w-12 h-12 rounded-xl bg-purple-500/15 text-purple-400 flex items-center justify-center mb-5 group-hover:scale-110 transition-transform">
+                  <Wallet size={24} />
+                </div>
+                <h3 className="font-display text-lg font-bold text-vapor-100 uppercase">
+                  5. DRE, Livro Caixa & Garagens Parceiras
+                </h3>
+                <p className="text-xs sm:text-sm text-vapor-400 mt-2 leading-relaxed">
+                  Descubra seu lucro real/hora, lance retiradas pessoais no Livro Caixa sem bagunçar o DRE e controle serviços para garagens/revendas emitindo Extrato em PDF e dando baixa em lote por período.
+                </p>
+              </div>
+              <div className="mt-6 pt-4 border-t border-graphite-800 flex items-center gap-2 text-xs font-semibold text-purple-400">
+                <span>Financeiro Real + Extrato PDF Garagens</span>
+                <ArrowRight size={14} />
+              </div>
+            </div>
+
+            {/* Card 6: Radar de Conversão (Dinheiro na Mesa) */}
+            <div className="bg-graphite-900 border border-graphite-700/80 rounded-2xl p-6 flex flex-col justify-between hover:border-amber-500/50 transition-all group">
+              <div>
+                <div className="w-12 h-12 rounded-xl bg-amber-500/15 text-amber-400 flex items-center justify-center mb-5 group-hover:scale-110 transition-transform">
+                  <TrendingUp size={24} />
+                </div>
+                <h3 className="font-display text-lg font-bold text-vapor-100 uppercase">
+                  6. Radar de Frequência & Conversão
+                </h3>
+                <p className="text-xs sm:text-sm text-vapor-400 mt-2 leading-relaxed">
+                  Em 5 minutos no fim do dia, veja quem está pronto para o Clube Mensal, quem esfriou há mais de 35 dias e qual serviço rende mais lucro por hora — com oferta pronta no WhatsApp em 2 toques.
+                </p>
+              </div>
+              <div className="mt-6 pt-4 border-t border-graphite-800 flex items-center gap-2 text-xs font-semibold text-amber-400">
+                <span>Dinheiro na Mesa + WhatsApp 2 Toques</span>
+                <ArrowRight size={14} />
+              </div>
+            </div>
+
+            {/* Card 7: Calculadora de Diluição Precisa */}
             <div className="bg-graphite-900 border border-graphite-700/80 rounded-2xl p-6 flex flex-col justify-between hover:border-amber-500/50 transition-all group">
               <div>
                 <div className="w-12 h-12 rounded-xl bg-emerald-500/15 text-emerald-400 flex items-center justify-center mb-5 group-hover:scale-110 transition-transform">
                   <Calculator size={24} />
                 </div>
                 <h3 className="font-display text-lg font-bold text-vapor-100 uppercase">
-                  3. Calculadora de Diluição Precisa
+                  7. Calculadora de Diluição & Estoque
                 </h3>
                 <p className="text-xs sm:text-sm text-vapor-400 mt-2 leading-relaxed">
-                  Chega de adivinhar quanto produto colocar no copo da Snow Foam. Nossa calculadora compensa a vazão real da sua lavadora de alta pressão em duas etapas e entrega a dosagem exata em mililitros.
+                  Chega de jogar químico caro fora na Snow Foam. Calcule a dosagem exata em ml compensando a vazão da lavadora e dê baixa automática no custo de produtos por atendimento.
                 </p>
               </div>
               <div className="mt-6 pt-4 border-t border-graphite-800 flex items-center gap-2 text-xs font-semibold text-emerald-400">
@@ -589,45 +682,26 @@ export const LandingPage: React.FC = () => {
               </div>
             </div>
 
-            {/* Card 4: Raio-X do Lucro e Custos Reais */}
-            <div className="bg-graphite-900 border border-graphite-700/80 rounded-2xl p-6 flex flex-col justify-between hover:border-amber-500/50 transition-all group">
-              <div>
-                <div className="w-12 h-12 rounded-xl bg-purple-500/15 text-purple-400 flex items-center justify-center mb-5 group-hover:scale-110 transition-transform">
-                  <TrendingUp size={24} />
-                </div>
-                <h3 className="font-display text-lg font-bold text-vapor-100 uppercase">
-                  4. Raio-X do Lucro e Precificação
-                </h3>
-                <p className="text-xs sm:text-sm text-vapor-400 mt-2 leading-relaxed">
-                  Descubra o valor real da sua hora de trabalho no box, cadastre custos fixos (aluguel, energia, equipe) e saiba exatamente qual serviço deixa lucro limpo no bolso sem chute.
-                </p>
-              </div>
-              <div className="mt-6 pt-4 border-t border-graphite-800 flex items-center gap-2 text-xs font-semibold text-purple-400">
-                <span>Margem de Lucro Real por Hora</span>
-                <ArrowRight size={14} />
-              </div>
-            </div>
-
-            {/* Card 5: Agenda, Pátio e Reativação */}
+            {/* Card 8: Agenda, Pátio e Cronômetro */}
             <div className="bg-graphite-900 border border-graphite-700/80 rounded-2xl p-6 flex flex-col justify-between hover:border-amber-500/50 transition-all group">
               <div>
                 <div className="w-12 h-12 rounded-xl bg-amber-500/15 text-amber-400 flex items-center justify-center mb-5 group-hover:scale-110 transition-transform">
                   <Calendar size={24} />
                 </div>
                 <h3 className="font-display text-lg font-bold text-vapor-100 uppercase">
-                  5. Agenda, Pátio e Retenção
+                  8. Agenda, Pátio & Cronômetro Real
                 </h3>
                 <p className="text-xs sm:text-sm text-vapor-400 mt-2 leading-relaxed">
-                  Controle carros aguardando, em execução com cronômetro ou prontos para entrega. Acompanhe o histórico completo de cada placa para reativar clientes que sumiram há meses pelo WhatsApp.
+                  Controle carros aguardando, pernoites multi-dia, execução com cronômetro real e lançamentos retroativos — sabendo exatamente quanto tempo cada serviço consome no box.
                 </p>
               </div>
               <div className="mt-6 pt-4 border-t border-graphite-800 flex items-center gap-2 text-xs font-semibold text-amber-400">
-                <span>Pátio Organizado + Recompra</span>
+                <span>Pátio Organizado + Tempo Real</span>
                 <ArrowRight size={14} />
               </div>
             </div>
 
-            {/* Card 6: DESTAQUE DOURADO — Aulas de Gestão e Precificação */}
+            {/* Card 9: DESTAQUE DOURADO — Aulas de Gestão e Precificação */}
             <div className="bg-gradient-to-b from-amber-950/25 via-graphite-900 to-graphite-900 border-2 border-amber-500/60 rounded-2xl p-6 flex flex-col justify-between hover:border-amber-400 transition-all group relative shadow-lg shadow-amber-500/10">
               <div className="absolute -top-3 right-5 px-3 py-0.5 rounded-full bg-amber-500 text-graphite-950 font-sans text-[10px] font-extrabold uppercase tracking-wider shadow">
                 Bônus Exclusivo Incluso
@@ -637,10 +711,10 @@ export const LandingPage: React.FC = () => {
                   <GraduationCap size={24} />
                 </div>
                 <h3 className="font-display text-lg font-bold text-amber-400 uppercase">
-                  6. Aulas de Gestão e Precificação
+                  9. Aulas de Gestão e Precificação
                 </h3>
                 <p className="text-xs sm:text-sm text-vapor-200 mt-2 leading-relaxed">
-                  Não entregamos apenas o software e te deixamos sozinho. Você recebe treinamentos diretos ao ponto ensinando como precificar cada serviço, aumentar seu ticket médio e organizar o financeiro do seu box.
+                  Não entregamos apenas o software e te deixamos sozinho. Você recebe treinamentos diretos ao ponto ensinando como precificar cada serviço, montar seu Clube Mensal e organizar o financeiro do box.
                 </p>
               </div>
               <div className="mt-6 pt-4 border-t border-amber-500/30 flex items-center gap-2 text-xs font-semibold text-amber-300">

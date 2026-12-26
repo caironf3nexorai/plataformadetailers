@@ -14,8 +14,9 @@ import { AbaOportunidadesRetorno } from '../components/clientes/AbaOportunidades
 import { AbaGarantias } from '../components/clientes/AbaGarantias';
 import { AbaFrequenciaConversao } from '../components/clientes/AbaFrequenciaConversao';
 import { AbaAvaliacoes } from '../components/clientes/AbaAvaliacoes';
+import { AbaClubeMensal } from '../components/clientes/AbaClubeMensal';
 import { extrairNumeroOS } from '../utils/formatters';
-import { Users, UserPlus, Search, Car, Phone, FileSpreadsheet, FileText, RotateCcw, ShieldCheck, Sparkles, Star } from 'lucide-react';
+import { Users, UserPlus, Search, Car, Phone, FileSpreadsheet, FileText, RotateCcw, ShieldCheck, Sparkles, Star, Crown } from 'lucide-react';
 
 export const Clientes: React.FC = () => {
   const navigate = useNavigate();
@@ -31,13 +32,14 @@ export const Clientes: React.FC = () => {
   const [isImportModalOpen, setIsImportModalOpen] = useState(false);
 
   const [searchParams, setSearchParams] = useSearchParams();
-  const [abaAtiva, setAbaAtiva] = useState<'todos' | 'incompletos' | 'inativos' | 'oportunidades' | 'garantias' | 'conversao' | 'avaliacoes'>('todos');
+  const [abaAtiva, setAbaAtiva] = useState<'todos' | 'incompletos' | 'inativos' | 'oportunidades' | 'garantias' | 'conversao' | 'avaliacoes' | 'clube'>('todos');
   const [totalOportunidades, setTotalOportunidades] = useState<number>(0);
   const [totalGarantias, setTotalGarantias] = useState<number>(0);
   const [totalConversaoDestaque, setTotalConversaoDestaque] = useState<number>(0);
   const [totalAvaliacoesTratativa, setTotalAvaliacoesTratativa] = useState<number>(0);
+  const [totalClubeAtivos, setTotalClubeAtivos] = useState<number>(0);
 
-  // Sincroniza aba via URL (?aba=oportunidades ou ?aba=retorno ou ?aba=garantias ou ?aba=inativos ou ?aba=conversao ou ?aba=avaliacoes)
+  // Sincroniza aba via URL (?aba=oportunidades | garantias | inativos | conversao | avaliacoes | clube)
   useEffect(() => {
     const abaParam = searchParams.get('aba');
     if (abaParam === 'oportunidades' || abaParam === 'retorno' || abaParam === 'reativacao') {
@@ -50,6 +52,8 @@ export const Clientes: React.FC = () => {
       setAbaAtiva('conversao');
     } else if (abaParam === 'avaliacoes') {
       setAbaAtiva('avaliacoes');
+    } else if (abaParam === 'clube' || abaParam === 'clube-mensal' || abaParam === 'planos') {
+      setAbaAtiva('clube');
     }
   }, [searchParams]);
 
@@ -308,10 +312,30 @@ export const Clientes: React.FC = () => {
               )}
             </button>
           )}
+          {!isOperador && (
+            <button
+              type="button"
+              onClick={() => { setAbaAtiva('clube'); setSearchParams({ aba: 'clube' }); }}
+              className={`px-3.5 py-2 text-xs font-semibold rounded-lg transition flex items-center gap-1.5 ${
+                abaAtiva === 'clube'
+                  ? 'bg-gradient-to-r from-amber-500/20 to-emerald-500/20 text-amber-300 border border-amber-500/40 font-bold shadow-sm'
+                  : 'text-vapor-400 hover:text-amber-300'
+              }`}
+              title="Clube Mensal da Oficina: planos recorrentes, créditos por placa e cobrança no DRE"
+            >
+              <Crown size={13} className="text-amber-400" />
+              <span>Clube Mensal</span>
+              {totalClubeAtivos > 0 && (
+                <span className="px-1.5 py-0.5 rounded-full text-[10px] bg-amber-500/25 text-amber-200 font-mono font-bold">
+                  {totalClubeAtivos}
+                </span>
+              )}
+            </button>
+          )}
         </div>
 
         {/* Campo de Busca (visível nas abas de clientes) */}
-        {abaAtiva !== 'oportunidades' && abaAtiva !== 'garantias' && abaAtiva !== 'conversao' && abaAtiva !== 'avaliacoes' && (
+        {abaAtiva !== 'oportunidades' && abaAtiva !== 'garantias' && abaAtiva !== 'conversao' && abaAtiva !== 'avaliacoes' && abaAtiva !== 'clube' && (
           <div className="relative w-full sm:w-80">
             <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 text-vapor-400" size={17} />
             <input
@@ -336,6 +360,8 @@ export const Clientes: React.FC = () => {
         />
       ) : abaAtiva === 'avaliacoes' ? (
         <AbaAvaliacoes onPendentesTratativaChange={setTotalAvaliacoesTratativa} />
+      ) : abaAtiva === 'clube' ? (
+        <AbaClubeMensal onAtualizarResumo={setTotalClubeAtivos} />
       ) : (
         <>
           {/* Listagem de Clientes / Skeleton / EmptyState */}

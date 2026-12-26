@@ -29,7 +29,9 @@ import {
   Sparkles,
   Wrench,
   Package,
+  Crown,
 } from 'lucide-react';
+import type { CreditoClubeDisponivel } from '../../utils/clubeMensal';
 
 interface ServicoItem {
   id: string;
@@ -126,6 +128,8 @@ export const ModalLancarServicoRetroativo: React.FC<ModalLancarServicoRetroativo
   const [parcelas, setParcelas] = useState<number>(1);
   const [observacoes, setObservacoes] = useState<string>('');
   const [salvando, setSalvando] = useState(false);
+  const [creditoClube, setCreditoClube] = useState<CreditoClubeDisponivel | null>(null);
+  const [usarCreditoClube, setUsarCreditoClube] = useState<boolean>(false);
 
   // Sincroniza tempo total com a soma dos serviços se o usuário não tiver customizado manualmente
   useEffect(() => {
@@ -364,6 +368,63 @@ export const ModalLancarServicoRetroativo: React.FC<ModalLancarServicoRetroativo
       setVeiculoId('');
     }
   }, [clienteId, clientes]);
+
+  // Verifica automaticamente se o cliente/veículo possui crédito ativo no Clube Mensal
+  useEffect(() => {
+    let ativo = true;
+    setUsarCreditoClube(false);
+    if (!tenant?.id || !clienteId) {
+      setCreditoClube(null);
+      return;
+    }
+    supabase
+      .rpc('verificar_creditos_clube_veiculo', {
+        p_tenant: tenant.id,
+        p_cliente_id: clienteId,
+        p_veiculo_id: veiculoId || null,
+      })
+      .then(({ data }) => {
+        if (!ativo) return;
+        const res = data as CreditoClubeDisponivel | null;
+        setCreditoClube(res?.possui_credito ? res : null);
+      });
+    return () => {
+      ativo = false;
+    };
+  }, [tenant?.id, clienteId, veiculoId]);
+
+  const handleToggleUsarCreditoClube = (ativar: boolean) => {
+    setUsarCreditoClube(ativar);
+    if (ativar && creditoClube?.possui_credito) {
+      setServicosSelecionados((prev) => {
+        // Se já houver o serviço do plano na lista, zera o valor dele; senão, adiciona o serviço do plano com valor R$ 0
+        if (creditoClube.servico_id) {
+          const existe = prev.some((s) => s.servico_id === creditoClube.servico_id);
+          if (existe) {
+            return prev.map((s) =>
+              s.servico_id === creditoClube.servico_id ? { ...s, valor: 0 } : s
+            );
+          }
+          const catServ = servicosCatalogo.find((s) => s.id === creditoClube.servico_id);
+          if (catServ) {
+            return [
+              ...prev,
+              {
+                servico_id: catServ.id,
+                nome: catServ.nome,
+                duracao_minutos: catServ.duracao_minutos || 60,
+                valor: 0,
+              },
+            ];
+          }
+        }
+        if (prev.length > 0) {
+          return prev.map((s, idx) => (idx === 0 ? { ...s, valor: 0 } : s));
+        }
+        return prev;
+      });
+    }
+  };
 
   // Atualiza preços e durações padrão do catálogo quando a categoria do veículo mudar
   useEffect(() => {
@@ -732,7 +793,26 @@ export const ModalLancarServicoRetroativo: React.FC<ModalLancarServicoRetroativo
 
       if (error) throw error;
 
-      showSuccess(data?.mensagem || 'Atendimento retroativo lançado com sucesso!');
+      // Se usou crédito do Clube Mensal, abate 1 crédito atomicamente
+      if (usarCreditoClube && creditoClube?.ciclo_id && data?.execucao_id) {
+        try {
+          await supabase.rpc('consumir_credito_clube_mensal', {
+            p_tenant: tenant.id,
+            p_ciclo_id: creditoClube.ciclo_id,
+            p_agendamento_id: data.agendamento_id || null,
+            p_execucao_id: data.execucao_id,
+            p_observacao: `Crédito abatido em atendimento retroativo (OS #${data.numero_os || ''})`,
+          });
+        } catch (clubErr) {
+          console.warn('[ModalLancarServicoRetroativo] Aviso ao abater crédito clube:', clubErr);
+        }
+      }
+
+      showSuccess(
+        usarCreditoClube
+          ? 'Atendimento retroativo lançado e 1 crédito do Clube Mensal abatido!'
+          : data?.mensagem || 'Atendimento retroativo lançado com sucesso!'
+      );
       if (onSuccess && data) {
         onSuccess({
           agendamentoId: data.agendamento_id,
@@ -873,6 +953,45 @@ export const ModalLancarServicoRetroativo: React.FC<ModalLancarServicoRetroativo
             </select>
           </div>
         </div>
+
+        {/* Alerta Automático de Crédito Disponível no Clube Mensal */}
+        {creditoClube?.possui_credito && (
+          <div
+            className={`p-3.5 rounded-xl border flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition-colors ${
+              usarCreditoClube
+                ? 'bg-emerald-500/15 border-emerald-500/50'
+                : 'bg-amber-500/10 border-amber-500/40'
+            }`}
+          >
+            <div className="flex items-start gap-2.5">
+              <Crown size={18} className="text-amber-400 shrink-0 mt-0.5" />
+              <div className="text-xs">
+                <div className="font-bold text-vapor-100">
+                  Clube Mensal Ativo: {creditoClube.plano_nome}
+                </div>
+                <div className="text-vapor-300 mt-0.5">
+                  Restam <strong className="text-amber-300">{creditoClube.creditos_restantes} de {creditoClube.creditos_totais}</strong> créditos este mês
+                  {creditoClube.desconto_extras_percentual
+                    ? ` • ${creditoClube.desconto_extras_percentual}% OFF em extras`
+                    : ''}
+                  .
+                </div>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => handleToggleUsarCreditoClube(!usarCreditoClube)}
+              className={`shrink-0 min-h-[40px] px-3.5 py-1.5 rounded-lg text-xs font-bold border transition-colors ${
+                usarCreditoClube
+                  ? 'bg-emerald-500 text-graphite-950 border-emerald-400'
+                  : 'bg-amber-500 text-graphite-950 border-amber-400 hover:bg-amber-400'
+              }`}
+            >
+              {usarCreditoClube ? '✓ Crédito Aplicado (R$ 0)' : 'Usar 1 Crédito Agora'}
+            </button>
+          </div>
+        )}
 
         {/* 3. Serviços Realizados */}
         <div className="space-y-3 bg-graphite-900/60 p-4 rounded-xl border border-graphite-800">
