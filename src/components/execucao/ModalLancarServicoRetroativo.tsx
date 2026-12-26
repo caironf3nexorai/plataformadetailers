@@ -10,6 +10,11 @@ import { useAuth } from '../../contexts/AuthContext';
 import { useToast } from '../../contexts/ToastContext';
 import { supabase } from '../../lib/supabase';
 import { formatarMoeda } from '../../utils/formatters';
+import {
+  calcularResumoComboCategoria,
+  obterPrecoComboNaCategoria,
+  ratearPrecoComboNosServicos,
+} from '../../utils/combos';
 import type { Cliente, Veiculo } from '../../types/clientes';
 import type { Produto, UnidadeUso } from '../../types/estoque';
 import {
@@ -33,6 +38,13 @@ interface ServicoItem {
   duracao_minutos: number;
   preco_padrao: number;
   servico_precos?: any[];
+}
+
+interface ComboRetroativo {
+  id: string;
+  nome: string;
+  combo_servicos: { servico_id: string; ordem: number }[];
+  combo_precos: { categoria_id: string; preco_base: number | null }[];
 }
 
 interface ServicoSelecionado {
@@ -85,6 +97,7 @@ export const ModalLancarServicoRetroativo: React.FC<ModalLancarServicoRetroativo
   const [clientes, setClientes] = useState<Cliente[]>([]);
   const [veiculos, setVeiculos] = useState<Veiculo[]>([]);
   const [servicosCatalogo, setServicosCatalogo] = useState<ServicoItem[]>([]);
+  const [combosCatalogo, setCombosCatalogo] = useState<ComboRetroativo[]>([]);
   const [produtosCatalogo, setProdutosCatalogo] = useState<Produto[]>([]);
   const [membrosEquipe, setMembrosEquipe] = useState<MembroEquipe[]>([]);
   const [formasPagamento, setFormasPagamento] = useState<FormaPagamento[]>([]);
@@ -159,6 +172,24 @@ export const ModalLancarServicoRetroativo: React.FC<ModalLancarServicoRetroativo
       }
     } catch (err: any) {
       console.error('[ModalLancarServicoRetroativo] Erro ao carregar serviços:', err);
+    }
+  };
+
+  // Carrega combos ativos da oficina para atalho 1-clique
+  const carregarCombos = async () => {
+    if (!tenant) return;
+    try {
+      const { data, error } = await supabase
+        .from('combos')
+        .select('id, nome, combo_servicos(servico_id, ordem), combo_precos(categoria_id, preco_base)')
+        .eq('tenant_id', tenant.id)
+        .eq('ativo', true)
+        .order('nome', { ascending: true });
+      if (!error && data) {
+        setCombosCatalogo(data as ComboRetroativo[]);
+      }
+    } catch (err) {
+      console.error('[ModalLancarServicoRetroativo] Erro ao carregar combos:', err);
     }
   };
 
@@ -283,6 +314,7 @@ export const ModalLancarServicoRetroativo: React.FC<ModalLancarServicoRetroativo
         await Promise.all([
           carregarClientes(),
           carregarCatalogoServicos(),
+          carregarCombos(),
           carregarProdutos(),
           carregarMembrosEquipe(),
           (async () => {
@@ -349,6 +381,61 @@ export const ModalLancarServicoRetroativo: React.FC<ModalLancarServicoRetroativo
       );
     }
   }, [categoriaVeiculoId]);
+
+  // Aplica um Combo Promocional em 1 clique com rateio proporcional ao centavo
+  const handleAplicarComboRetroativo = (combo: ComboRetroativo) => {
+    const idsOrdenados = [...(combo.combo_servicos || [])]
+      .sort((a, b) => (a.ordem || 0) - (b.ordem || 0))
+      .map((cs) => cs.servico_id);
+
+    const servicosDoCombo = idsOrdenados
+      .map((id) => servicosCatalogo.find((s) => s.id === id))
+      .filter((s): s is ServicoItem => Boolean(s));
+
+    if (servicosDoCombo.length === 0) {
+      showError('Os serviços deste combo não estão ativos no catálogo.');
+      return;
+    }
+
+    const precoComboCat = obterPrecoComboNaCategoria(combo.combo_precos, categoriaVeiculoId);
+    const resumo = calcularResumoComboCategoria({
+      servicos: servicosDoCombo.map((s) => ({
+        id: s.id,
+        nome: s.nome,
+        duracao_minutos: s.duracao_minutos,
+        preco_base: s.preco_padrao,
+        servico_precos: s.servico_precos,
+      })),
+      categoriaId: categoriaVeiculoId,
+      precoCombo: precoComboCat,
+    });
+
+    const rateio =
+      resumo.precoFinal > 0
+        ? ratearPrecoComboNosServicos(
+            servicosDoCombo.map((s) => ({ id: s.id, precoAvulso: s.preco_padrao || 0 })),
+            resumo.precoFinal
+          )
+        : {};
+
+    setServicosSelecionados((prev) => {
+      const idsCombo = new Set(servicosDoCombo.map((s) => s.id));
+      const restantes = prev.filter((item) => !idsCombo.has(item.servico_id));
+      const adicionados: ServicoSelecionado[] = servicosDoCombo.map((s) => ({
+        servico_id: s.id,
+        nome: s.nome,
+        duracao_minutos: s.duracao_minutos || 60,
+        valor: rateio[s.id] !== undefined ? rateio[s.id] : s.preco_padrao || 0,
+      }));
+      return [...restantes, ...adicionados];
+    });
+
+    showSuccess(
+      resumo.economiaReais > 0
+        ? `Combo "${combo.nome}" adicionado (economia de ${formatarMoeda(resumo.economiaReais)})!`
+        : `Combo "${combo.nome}" adicionado!`
+    );
+  };
 
   // Atalhos rápidos de data
   const aplicarAtalhoData = (tipo: 'hoje_cedo' | 'ontem_tarde' | 'dois_dias_atras') => {
@@ -799,6 +886,59 @@ export const ModalLancarServicoRetroativo: React.FC<ModalLancarServicoRetroativo
               {somaDuracaoServicos > 0 && ` • ~${somaDuracaoServicos} min catálogo`}
             </span>
           </div>
+
+          {/* Atalho 1-clique para Combos Promocionais */}
+          {combosCatalogo.length > 0 && (
+            <div className="flex flex-col gap-1.5 pb-2 border-b border-graphite-800">
+              <span className="text-[11px] font-mono uppercase tracking-wider text-amber-400 flex items-center gap-1.5">
+                <Package size={12} />
+                + Adicionar Combo (1 clique)
+              </span>
+              <div className="flex items-center gap-2 overflow-x-auto pb-1">
+                {combosCatalogo.map((combo) => {
+                  const servsCombo = (combo.combo_servicos || [])
+                    .map((cs) => servicosCatalogo.find((s) => s.id === cs.servico_id))
+                    .filter((s): s is ServicoItem => Boolean(s));
+                  const precoComboCat = obterPrecoComboNaCategoria(combo.combo_precos, categoriaVeiculoId);
+                  const resumo = calcularResumoComboCategoria({
+                    servicos: servsCombo.map((s) => ({
+                      id: s.id,
+                      nome: s.nome,
+                      duracao_minutos: s.duracao_minutos,
+                      preco_base: s.preco_padrao,
+                      servico_precos: s.servico_precos,
+                    })),
+                    categoriaId: categoriaVeiculoId,
+                    precoCombo: precoComboCat,
+                  });
+
+                  return (
+                    <button
+                      key={combo.id}
+                      type="button"
+                      onClick={() => handleAplicarComboRetroativo(combo)}
+                      className="shrink-0 min-h-[40px] px-3 py-1.5 rounded-lg bg-amber-500/10 hover:bg-amber-500/20 border border-amber-500/35 text-left flex items-center gap-2 transition-colors"
+                    >
+                      <Sparkles size={13} className="text-amber-400 shrink-0" />
+                      <span className="text-xs font-semibold text-vapor-100 whitespace-nowrap">
+                        {combo.nome}
+                      </span>
+                      {resumo.precoFinal > 0 && (
+                        <span className="font-mono text-[11px] font-bold text-amber-300 whitespace-nowrap">
+                          {formatarMoeda(resumo.precoFinal)}
+                        </span>
+                      )}
+                      {resumo.economiaPercentual > 0 && (
+                        <span className="font-mono text-[10px] font-bold px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 whitespace-nowrap">
+                          -{resumo.economiaPercentual.toFixed(0)}%
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
 
           {/* Adicionar Serviço + Botão Cadastrar Serviço */}
           <div className="flex flex-wrap items-center gap-2">

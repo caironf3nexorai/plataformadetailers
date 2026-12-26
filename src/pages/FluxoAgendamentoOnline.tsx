@@ -263,12 +263,24 @@ export function FluxoAgendamentoOnline() {
             setCategoriaId(cats[0].id);
           }
 
-          // 2. Ler Parâmetros de Serviço da URL
+          // 2. Ler Parâmetros de Combo ou Serviço da URL
+          const urlCombo = searchParams.get('combo');
+          const urlServicosCsv = searchParams.get('servicos');
           const urlServico = searchParams.get('servico') || searchParams.get('servico_id');
           const urlModelo = searchParams.get('modelo');
           const urlPlaca = searchParams.get('placa');
 
-          if (urlServico && servs.some((s: any) => s.id === urlServico)) {
+          if (urlServicosCsv) {
+            const idsValidos = urlServicosCsv
+              .split(',')
+              .map((s) => s.trim())
+              .filter((id) => servs.some((s: any) => s.id === id));
+            if (idsValidos.length > 0) {
+              setItensSelecionados(
+                idsValidos.map((id) => ({ servico_id: id, ...(urlCombo ? { combo_id: urlCombo } : {}) }))
+              );
+            }
+          } else if (urlServico && servs.some((s: any) => s.id === urlServico)) {
             setItensSelecionados([{ servico_id: urlServico }]);
           } else if (itensSelecionados.length === 0 && servs.length > 0) {
             // Pre-seleciona o primeiro serviço se nenhum foi informado

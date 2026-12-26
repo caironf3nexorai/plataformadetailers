@@ -14,6 +14,8 @@ import {
   Car,
   ChevronRight,
   Star,
+  Package,
+  Tag,
 } from 'lucide-react';
 import { 
   getFotoPublicUrl, 
@@ -21,6 +23,7 @@ import {
 } from '../utils/imagens';
 import { formatFaixaPreco, formatValorMoeda } from '../utils/precos';
 import { montarLinkWhatsapp } from '../utils/whatsapp';
+import { calcularResumoComboCategoria, obterPrecoComboNaCategoria } from '../utils/combos';
 import type { ResumoAvaliacoesPublicas } from '../utils/avaliacoes';
 import { BlocoAvaliacoesPublicas } from '../components/publico/BlocoAvaliacoesPublicas';
 
@@ -57,9 +60,20 @@ interface OficinaPublica {
   sinal_pix_ativo?: boolean;
 }
 
+interface ComboPublico {
+  id: string;
+  nome: string;
+  descricao_publica?: string | null;
+  codigo?: string | null;
+  foto_path?: string | null;
+  servicos: { id: string; nome: string; codigo?: string | null }[];
+  precos: PrecoPublico[];
+}
+
 interface CatalogoPayload {
   oficina: OficinaPublica;
   categorias: CategoriaPublica[];
+  combos?: ComboPublico[];
   servicos: ServicoPublico[];
   grupo_fotos: Record<string, string>;
   avaliacoes?: ResumoAvaliacoesPublicas | null;
@@ -141,7 +155,7 @@ export const CatalogoPublico: React.FC = () => {
     );
   }
 
-  const { oficina, categorias, servicos, grupo_fotos, avaliacoes } = catalogo;
+  const { oficina, categorias, combos = [], servicos, grupo_fotos, avaliacoes } = catalogo;
   const capaUrl = getFotoPublicUrl(oficina.capa_path);
 
   // Agrupa serviços por grupo
@@ -220,8 +234,8 @@ export const CatalogoPublico: React.FC = () => {
       {/* Conteúdo Principal */}
       <main className="max-w-3xl mx-auto px-4 sm:px-6 pt-6 flex flex-col gap-8">
         
-        {/* Caso 2: Sem Serviços Públicos */}
-        {servicos.length === 0 ? (
+        {/* Caso 2: Sem Serviços nem Combos Públicos */}
+        {servicos.length === 0 && combos.length === 0 ? (
           <Card className="p-8 bg-graphite-900 border-graphite-800 flex flex-col items-center text-center gap-4 my-8">
             <div className="w-12 h-12 rounded-full bg-amber-500/10 border border-amber-500/30 flex items-center justify-center text-amber-400">
               <Sparkles size={24} />
@@ -287,6 +301,156 @@ export const CatalogoPublico: React.FC = () => {
                   })}
                 </div>
               </div>
+            )}
+
+            {/* Seção de Combos em Destaque (Ancoragem De / Por) */}
+            {combos.length > 0 && (
+              <section className="flex flex-col gap-4">
+                <div className="flex items-center justify-between border-b border-amber-500/30 pb-2">
+                  <h2 className="font-display text-[14px] text-amber-400 uppercase tracking-widest flex items-center gap-2 font-bold">
+                    <Package size={16} className="text-amber-400 shrink-0" />
+                    <span>Combos em Destaque</span>
+                  </h2>
+                  <span className="text-[11px] font-mono text-amber-300/80">
+                    Economize combinando serviços
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-1 gap-4">
+                  {combos.map((combo) => {
+                    const servicosCompletosCombo = (combo.servicos || []).map((cs) => {
+                      const matchServ = servicos.find((s) => s.id === cs.id);
+                      return matchServ || { id: cs.id, nome: cs.nome, precos: [] };
+                    });
+
+                    // Quando categoria selecionada, usa ela; senão, pega a menor faixa disponível com economia
+                    let resumoCombo = null as ReturnType<typeof calcularResumoComboCategoria> | null;
+                    let mostrarApartirDe = false;
+
+                    if (selectedCategoriaId) {
+                      const precoCat = obterPrecoComboNaCategoria(combo.precos, selectedCategoriaId);
+                      resumoCombo = calcularResumoComboCategoria({
+                        servicos: servicosCompletosCombo,
+                        categoriaId: selectedCategoriaId,
+                        precoCombo: precoCat,
+                      });
+                    } else {
+                      const resumos = categorias
+                        .map((cat) =>
+                          calcularResumoComboCategoria({
+                            servicos: servicosCompletosCombo,
+                            categoriaId: cat.id,
+                            precoCombo: obterPrecoComboNaCategoria(combo.precos, cat.id),
+                          })
+                        )
+                        .filter((r) => r.precoFinal > 0)
+                        .sort((a, b) => a.precoFinal - b.precoFinal);
+
+                      if (resumos.length > 0) {
+                        resumoCombo = resumos[0];
+                        mostrarApartirDe = resumos.length > 1;
+                      }
+                    }
+
+                    const servicoIdsParam = (combo.servicos || []).map((s) => s.id).join(',');
+                    const bookingUrl = `/agendar/${slug}/agendamento?combo=${combo.id}${
+                      servicoIdsParam ? `&servicos=${encodeURIComponent(servicoIdsParam)}` : ''
+                    }${selectedCategoriaId ? `&categoria=${selectedCategoriaId}` : ''}`;
+
+                    return (
+                      <Card
+                        key={combo.id}
+                        className="p-4 sm:p-5 bg-gradient-to-br from-graphite-900 via-graphite-900 to-amber-500/5 border-amber-500/40 hover:border-amber-400 transition-colors flex flex-col gap-3.5"
+                      >
+                        <div className="flex items-start justify-between gap-3 flex-wrap">
+                          <div className="flex flex-col gap-1 min-w-0 flex-1">
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-amber-500/15 border border-amber-500/40 text-amber-300 font-mono text-[10px] font-bold uppercase tracking-wider">
+                                <Sparkles size={11} />
+                                Combo Promocional
+                              </span>
+                              {resumoCombo && resumoCombo.economiaReais > 0 && (
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 font-mono text-[11px] font-bold">
+                                  <Tag size={11} />
+                                  Economize R$ {formatValorMoeda(resumoCombo.economiaReais)} ({resumoCombo.economiaPercentual.toFixed(0)}% OFF)
+                                </span>
+                              )}
+                            </div>
+
+                            <h3 className="font-display text-[17px] font-bold text-vapor-100 leading-snug mt-0.5 break-words">
+                              {combo.nome}
+                            </h3>
+
+                            {combo.descricao_publica && (
+                              <p className="font-sans text-[13px] text-vapor-300 leading-relaxed line-clamp-2">
+                                {combo.descricao_publica}
+                              </p>
+                            )}
+                          </div>
+                        </div>
+
+                        {/* Serviços inclusos no combo */}
+                        <div className="flex flex-wrap gap-1.5">
+                          {(combo.servicos || []).map((cs) => (
+                            <span
+                              key={cs.id}
+                              className="inline-flex items-center px-2.5 py-1 rounded-lg bg-graphite-950/90 border border-graphite-700 text-vapor-200 text-[12px] font-medium"
+                            >
+                              + {cs.nome}
+                            </span>
+                          ))}
+                        </div>
+
+                        {/* Rodapé com Preço De / Por + CTA */}
+                        <div className="pt-3 border-t border-graphite-800/80 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                          <div className="flex flex-col">
+                            <span className="font-sans text-[10px] text-vapor-500 uppercase tracking-wider">
+                              {mostrarApartirDe ? 'A partir de' : 'Valor do Combo'}
+                            </span>
+                            <div className="flex items-baseline gap-2 flex-wrap">
+                              {resumoCombo && resumoCombo.economiaReais > 0 && (
+                                <span className="font-mono text-[13px] text-vapor-500 line-through">
+                                  De R$ {formatValorMoeda(resumoCombo.precoAvulsoTotal)}
+                                </span>
+                              )}
+                              <span className="font-mono text-[18px] font-extrabold text-amber-400">
+                                {resumoCombo && resumoCombo.precoFinal > 0
+                                  ? `R$ ${formatValorMoeda(resumoCombo.precoFinal)}`
+                                  : 'Sob consulta'}
+                              </span>
+                            </div>
+                          </div>
+
+                          {oficina.agendamento_online_ativo !== false ? (
+                            <Link
+                              to={bookingUrl}
+                              className="min-h-[44px] px-4 py-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-graphite-950 font-sans text-[13px] font-bold flex items-center justify-center gap-1.5 shadow-md transition-colors"
+                            >
+                              <span>Agendar Combo</span>
+                              <ChevronRight size={15} />
+                            </Link>
+                          ) : oficina.telefone ? (
+                            <a
+                              href={
+                                montarLinkWhatsapp(
+                                  oficina.telefone,
+                                  `Olá! Vi o combo "${combo.nome}" no catálogo online e gostaria de agendar um horário.`
+                                ) || '#'
+                              }
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="min-h-[44px] px-4 py-2 rounded-lg bg-mint-500 hover:bg-mint-400 text-graphite-950 font-sans text-[13px] font-bold flex items-center justify-center gap-1.5 shadow-md transition-colors"
+                            >
+                              <MessageCircle size={15} />
+                              <span>Agendar Combo no WhatsApp</span>
+                            </a>
+                          ) : null}
+                        </div>
+                      </Card>
+                    );
+                  })}
+                </div>
+              </section>
             )}
 
             {/* Listagem de Serviços Agrupados */}

@@ -49,7 +49,13 @@ import {
   Eye,
   Info,
   UserX,
+  Package,
 } from 'lucide-react';
+import {
+  calcularResumoComboCategoria,
+  obterPrecoComboNaCategoria,
+  ratearPrecoComboNosServicos,
+} from '../../utils/combos';
 import { usePlano } from '../../hooks/usePlano';
 import { ModalEditarVeiculo } from '../../components/clientes/ModalEditarVeiculo';
 import { ModalAlterarClienteOrcamento } from '../../components/orcamentos/ModalAlterarClienteOrcamento';
@@ -177,6 +183,14 @@ export const DetalheOrcamento: React.FC = () => {
 
   const [orcamento, setOrcamento] = useState<Orcamento | null>(null);
   const [servicosCatalogo, setServicosCatalogo] = useState<ServicoComPrecoDuracao[]>([]);
+  const [combosCatalogo, setCombosCatalogo] = useState<
+    {
+      id: string;
+      nome: string;
+      combo_servicos: { servico_id: string; ordem: number }[];
+      combo_precos: { categoria_id: string; preco_base: number | null }[];
+    }[]
+  >([]);
   const [loading, setLoading] = useState<boolean>(true);
   const [saveStatus, setSaveStatus] = useState<'salvo' | 'salvando' | 'erro'>('salvo');
 
@@ -759,6 +773,19 @@ export const DetalheOrcamento: React.FC = () => {
       setServicosCatalogo(servicosFormatados);
       setGruposExpandidos(gruposIniciais);
 
+      // 2b. Carrega combos ativos da oficina para atalho 1-clique nos níveis
+      try {
+        const { data: combosData } = await supabase
+          .from('combos')
+          .select('id, nome, combo_servicos(servico_id, ordem), combo_precos(categoria_id, preco_base)')
+          .eq('tenant_id', tenant.id)
+          .eq('ativo', true)
+          .order('nome', { ascending: true });
+        setCombosCatalogo((combosData as any[]) || []);
+      } catch {
+        setCombosCatalogo([]);
+      }
+
       // 3. Preenche Estados dos Níveis RESTAURANDO O BANCO DE DADOS
       const newTitulos = {
         essencial: 'Essencial',
@@ -1140,6 +1167,96 @@ export const DetalheOrcamento: React.FC = () => {
     };
     setServicosAvulsosNivel(updated);
     triggerAutoSave(itensNivel, titulosNiveis, descricoesNiveis, observacoes, customPrecos, updated);
+  };
+
+  // APLICAR COMBO PROMOCIONAL EM 1 CLIQUE (COM HERANÇA DE ESCADA DE VALOR + RATEIO DE PREÇO)
+  const handleAplicarComboNoNivel = (
+    nivel: TipoNivelOrcamento,
+    combo: {
+      id: string;
+      nome: string;
+      combo_servicos: { servico_id: string; ordem: number }[];
+      combo_precos: { categoria_id: string; preco_base: number | null }[];
+    }
+  ) => {
+    const isSimples = (orcamento as any)?.modo_orcamento === 'simples';
+    const idsOrdenados = [...(combo.combo_servicos || [])]
+      .sort((a, b) => (a.ordem || 0) - (b.ordem || 0))
+      .map((cs) => cs.servico_id);
+
+    const servicosDoCombo = idsOrdenados
+      .map((sId) => servicosCatalogo.find((s) => s.id === sId))
+      .filter((s): s is ServicoComPrecoDuracao => Boolean(s));
+
+    if (servicosDoCombo.length === 0) {
+      showError('Os serviços deste combo não estão ativos no catálogo.');
+      return;
+    }
+
+    const niveisAlvo: TipoNivelOrcamento[] = isSimples
+      ? ['essencial']
+      : nivel === 'essencial'
+      ? ['essencial', 'recomendado', 'completo']
+      : nivel === 'recomendado'
+      ? ['recomendado', 'completo']
+      : ['completo'];
+
+    const copy = {
+      essencial: new Set(itensNivel.essencial),
+      recomendado: new Set(isSimples ? [] : itensNivel.recomendado),
+      completo: new Set(isSimples ? [] : itensNivel.completo),
+    };
+
+    const precoComboCat = obterPrecoComboNaCategoria(combo.combo_precos, orcamento?.categoria_id);
+    const resumo = calcularResumoComboCategoria({
+      servicos: servicosDoCombo.map((s) => ({
+        id: s.id,
+        nome: s.nome,
+        duracao_minutos: s.duracaoMatriz,
+        preco_base: s.precoMatriz,
+        servico_precos: orcamento?.categoria_id
+          ? [{ categoria_id: orcamento.categoria_id, preco_base: s.precoMatriz, duracao_minutos: s.duracaoMatriz }]
+          : [],
+      })),
+      categoriaId: orcamento?.categoria_id,
+      precoCombo: precoComboCat,
+    });
+
+    const rateio =
+      resumo.usandoPrecoPromocional && resumo.precoFinal > 0
+        ? ratearPrecoComboNosServicos(
+            servicosDoCombo.map((s) => ({ id: s.id, precoAvulso: s.precoMatriz || 0 })),
+            resumo.precoFinal
+          )
+        : null;
+
+    const updatedCustomPrecos: Record<string, number> = { ...customPrecos };
+
+    niveisAlvo.forEach((nk) => {
+      servicosDoCombo.forEach((s) => {
+        copy[nk].add(s.id);
+        if (rateio && rateio[s.id] !== undefined) {
+          updatedCustomPrecos[`${nk}_${s.id}`] = rateio[s.id];
+        }
+      });
+    });
+
+    setItensNivel(copy);
+    setCustomPrecos(updatedCustomPrecos);
+    triggerAutoSave(
+      copy,
+      titulosNiveis,
+      descricoesNiveis,
+      observacoes,
+      updatedCustomPrecos,
+      servicosAvulsosNivel
+    );
+
+    showSuccess(
+      resumo.economiaReais > 0
+        ? `Combo "${combo.nome}" aplicado! Economia de ${formatarMoeda(resumo.economiaReais)} (${resumo.economiaPercentual.toFixed(0)}% OFF).`
+        : `Combo "${combo.nome}" aplicado no orçamento!`
+    );
   };
 
   // TOGGLE SERVIÇO COM HERANÇA E DISPARO DE AUTOSAVE
@@ -3836,6 +3953,76 @@ export const DetalheOrcamento: React.FC = () => {
                         </div>
                       </div>
                     ))}
+                  </div>
+                )}
+
+                {/* ATALHO 1-CLIQUE: APLICAR COMBO PROMOCIONAL */}
+                {combosCatalogo.length > 0 && !isAprovado && (
+                  <div className="flex flex-col gap-1.5 bg-amber-500/5 border border-amber-500/25 rounded-xl p-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-mono text-[10px] font-bold uppercase tracking-wider text-amber-400 flex items-center gap-1.5">
+                        <Package size={12} />
+                        + Adicionar Combo (1 clique)
+                      </span>
+                      <span className="text-[10px] text-vapor-400 font-sans">
+                        Aplica serviços + preço promocional
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
+                      {combosCatalogo.map((combo) => {
+                        const servsCombo = (combo.combo_servicos || [])
+                          .map((cs) => servicosCatalogo.find((s) => s.id === cs.servico_id))
+                          .filter((s): s is ServicoComPrecoDuracao => Boolean(s));
+                        const precoComboCat = obterPrecoComboNaCategoria(
+                          combo.combo_precos,
+                          orcamento?.categoria_id
+                        );
+                        const resumo = calcularResumoComboCategoria({
+                          servicos: servsCombo.map((s) => ({
+                            id: s.id,
+                            nome: s.nome,
+                            duracao_minutos: s.duracaoMatriz,
+                            preco_base: s.precoMatriz,
+                            servico_precos: orcamento?.categoria_id
+                              ? [{ categoria_id: orcamento.categoria_id, preco_base: s.precoMatriz, duracao_minutos: s.duracaoMatriz }]
+                              : [],
+                          })),
+                          categoriaId: orcamento?.categoria_id,
+                          precoCombo: precoComboCat,
+                        });
+                        const jaAplicado =
+                          servsCombo.length > 0 &&
+                          servsCombo.every((s) => itensNivel[nivelKey].has(s.id));
+
+                        return (
+                          <button
+                            key={combo.id}
+                            type="button"
+                            onClick={() => handleAplicarComboNoNivel(nivelKey, combo)}
+                            className={`shrink-0 min-h-[40px] px-2.5 py-1.5 rounded-lg border text-left flex items-center gap-1.5 transition-colors ${
+                              jaAplicado
+                                ? 'bg-amber-500/20 border-amber-400 text-amber-200'
+                                : 'bg-graphite-900/90 hover:bg-amber-500/15 border-graphite-700 hover:border-amber-500/40 text-vapor-200'
+                            }`}
+                          >
+                            <Sparkles size={12} className="text-amber-400 shrink-0" />
+                            <span className="text-[11px] font-semibold whitespace-nowrap">
+                              {combo.nome}
+                            </span>
+                            {resumo.precoFinal > 0 && (
+                              <span className="font-mono text-[11px] font-bold text-amber-300 whitespace-nowrap">
+                                {formatarMoeda(resumo.precoFinal)}
+                              </span>
+                            )}
+                            {resumo.economiaPercentual > 0 && (
+                              <span className="font-mono text-[9px] font-bold px-1 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 whitespace-nowrap">
+                                -{resumo.economiaPercentual.toFixed(0)}%
+                              </span>
+                            )}
+                          </button>
+                        );
+                      })}
+                    </div>
                   </div>
                 )}
 

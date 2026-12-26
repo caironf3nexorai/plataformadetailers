@@ -1,9 +1,10 @@
 import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Layers, Package, Sparkles, AlertTriangle, Plus } from 'lucide-react';
+import { Layers, Package, Sparkles, AlertTriangle, Plus, Clock, Tag } from 'lucide-react';
 import { ServiceChip } from '../ui/ServiceChip';
 import { formatarDuracao } from '../../utils/agenda';
 import { formatValorMoeda } from '../../utils/precos';
+import { calcularResumoComboCategoria, obterPrecoComboNaCategoria } from '../../utils/combos';
 
 export interface ItemSelecionado {
   servico_id: string;
@@ -268,9 +269,18 @@ export const SeletorServicos: React.FC<SeletorServicosProps> = ({
                 combos.map((combo) => {
                   const comboServicoIds = (combo.combo_servicos || []).map((cs: any) => cs.servico_id);
                   const isSelected = comboServicoIds.length > 0 && comboServicoIds.every((id: string) => selectedItens.some((i) => i.servico_id === id && i.combo_id === combo.id));
-                  const comboPrecoObj = combo.combo_precos?.find((cp: any) => cp.categoria_id === selectedCategoria?.id);
-                  const comboPrecoStr = comboPrecoObj?.preco_base !== null && comboPrecoObj?.preco_base !== undefined
-                    ? `R$ ${formatValorMoeda(Number(comboPrecoObj.preco_base))}`
+                  const servicosDoCombo = comboServicoIds
+                    .map((id: string) => servicos.find((s) => s.id === id) || (combo.combo_servicos || []).find((cs: any) => cs.servico_id === id)?.servicos)
+                    .filter(Boolean);
+                  const precoComboCat = obterPrecoComboNaCategoria(combo.combo_precos, selectedCategoria?.id);
+                  const resumoCombo = calcularResumoComboCategoria({
+                    servicos: servicosDoCombo,
+                    categoriaId: selectedCategoria?.id,
+                    precoCombo: precoComboCat,
+                  });
+
+                  const comboPrecoStr = resumoCombo.precoFinal > 0
+                    ? `R$ ${formatValorMoeda(resumoCombo.precoFinal)}`
                     : 'Preço sob consulta';
 
                   return (
@@ -278,26 +288,50 @@ export const SeletorServicos: React.FC<SeletorServicosProps> = ({
                       key={combo.id}
                       type="button"
                       onClick={() => onToggleCombo(combo)}
-                      className={`p-3.5 rounded-lg border text-left flex flex-col gap-2 transition-colors ${
+                      className={`p-3.5 rounded-lg border text-left flex flex-col gap-2 transition-colors min-h-[48px] ${
                         isSelected
                           ? 'bg-amber-500/10 border-amber-500 text-vapor-100'
                           : 'bg-graphite-800 hover:bg-graphite-700 border-graphite-700 text-vapor-300'
                       }`}
                     >
-                      <div className="flex items-center justify-between">
-                        <div className="flex items-center gap-2">
-                          <Sparkles size={16} className="text-amber-400 shrink-0" />
-                          <span className="font-sans text-[14px] font-bold text-vapor-100">
-                            {combo.nome}
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="flex flex-col gap-1 min-w-0">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <Sparkles size={16} className="text-amber-400 shrink-0" />
+                            <span className="font-sans text-[14px] font-bold text-vapor-100 break-words">
+                              {combo.nome}
+                            </span>
+                          </div>
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            {resumoCombo.economiaReais > 0 && (
+                              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-emerald-500/15 border border-emerald-500/35 text-emerald-300 font-mono text-[10px] font-bold">
+                                <Tag size={10} />
+                                Economize R$ {formatValorMoeda(resumoCombo.economiaReais)} ({resumoCombo.economiaPercentual.toFixed(0)}% OFF)
+                              </span>
+                            )}
+                            {resumoCombo.duracaoTotalMinutos > 0 && (
+                              <span className="inline-flex items-center gap-1 text-[11px] font-mono text-vapor-400">
+                                <Clock size={11} />
+                                {formatarDuracao(resumoCombo.duracaoTotalMinutos)}
+                              </span>
+                            )}
+                          </div>
+                        </div>
+
+                        <div className="flex flex-col items-end shrink-0">
+                          {resumoCombo.economiaReais > 0 && (
+                            <span className="font-mono text-[11px] text-vapor-500 line-through">
+                              De R$ {formatValorMoeda(resumoCombo.precoAvulsoTotal)}
+                            </span>
+                          )}
+                          <span className="font-mono text-[14px] font-bold text-amber-400">
+                            {comboPrecoStr}
                           </span>
                         </div>
-                        <span className="font-mono text-[14px] font-bold text-amber-400">
-                          {comboPrecoStr}
-                        </span>
                       </div>
 
                       {combo.descricao_publica && (
-                        <span className="font-sans text-[12px] text-vapor-400">
+                        <span className="font-sans text-[12px] text-vapor-400 line-clamp-2">
                           {combo.descricao_publica}
                         </span>
                       )}
