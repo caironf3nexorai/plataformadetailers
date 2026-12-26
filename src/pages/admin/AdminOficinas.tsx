@@ -528,9 +528,10 @@ export const AdminOficinas: React.FC = () => {
     setSalvandoNomeOficina(true);
 
     try {
-      const { error } = await supabase.rpc('admin_atualizar_nome_oficina', {
+      const { data, error } = await supabase.rpc('admin_atualizar_nome_oficina', {
         p_tenant_id: modalEditarOficina.id,
         p_novo_nome: novoNomeOficina.trim(),
+        p_ignorar_cooldown: true,
         p_novo_slug: novoSlugOficina.trim() || null,
       });
 
@@ -543,7 +544,7 @@ export const AdminOficinas: React.FC = () => {
         setSelectedConta({
           ...selectedConta,
           nome_estetica: novoNomeOficina.trim(),
-          slug: novoSlugOficina.trim() || selectedConta.slug,
+          slug: (data as any)?.slug || novoSlugOficina.trim() || selectedConta.slug,
         });
       }
     } catch (err: any) {
@@ -564,12 +565,17 @@ export const AdminOficinas: React.FC = () => {
     if (!modalEditarUsuario || isReadOnly) return;
     setSalvandoUsuario(true);
 
+    if (!modalEditarUsuario.user_id) {
+      showError('Não foi possível identificar o ID deste usuário para edição.');
+      setSalvandoUsuario(false);
+      return;
+    }
+
     try {
       const { error } = await supabase.rpc('admin_atualizar_usuario_perfil', {
-        p_target_email: modalEditarUsuario.email,
-        p_target_user_id: modalEditarUsuario.user_id || null,
-        p_novo_nome: novoNomeUsuario.trim(),
-        p_novo_telefone: novoTelefoneUsuario.trim() || null,
+        p_user_id: modalEditarUsuario.user_id,
+        p_nome: novoNomeUsuario.trim(),
+        p_telefone: novoTelefoneUsuario.trim() || null,
       });
 
       if (error) throw error;

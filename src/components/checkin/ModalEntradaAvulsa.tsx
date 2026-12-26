@@ -466,41 +466,30 @@ export const ModalEntradaAvulsa: React.FC<ModalEntradaAvulsaProps> = ({
         preco: i.preco !== undefined ? Number(i.preco) : undefined,
       }));
 
-      let agendamentoId: string | null = null;
-      try {
-        const { data: rpcId, error: rpcError } = await supabase.rpc('entrada_avulsa', {
-          p_cliente: clienteIdFinal,
-          p_veiculo: veiculoIdFinal,
-          p_itens: payloadItens,
-          p_categoria: categoriaFinal.id,
-          p_observacoes: null,
-          p_termo_garantia_id: selectedTermoGarantia || null,
-        });
+      const { data: rpcId, error: rpcError } = await supabase.rpc('entrada_avulsa', {
+        p_cliente: clienteIdFinal,
+        p_veiculo: veiculoIdFinal,
+        p_itens: payloadItens,
+        p_categoria: categoriaFinal.id,
+        p_observacoes: null,
+      });
 
-        if (rpcError) throw rpcError;
-        agendamentoId = rpcId;
-      } catch (errFirst: any) {
-        // Fallback caso a assinatura antiga da RPC ainda esteja em cache no Supabase
-        const { data: fallbackId, error: fallbackErr } = await supabase.rpc('entrada_avulsa', {
-          p_cliente: clienteIdFinal,
-          p_veiculo: veiculoIdFinal,
-          p_itens: payloadItens,
-          p_categoria: selectedCategoriaObj.id,
-        });
-        if (fallbackErr) throw fallbackErr;
-        agendamentoId = fallbackId;
+      if (rpcError) throw rpcError;
+      const agendamentoId: string | null = rpcId;
 
-        // Atualiza os termos diretamente se selecionados
-        if (agendamentoId) {
-          const termoObj = termosGarantia.find((t) => t.id === selectedTermoGarantia);
-          try {
-            await supabase.from('agendamentos').update({
-              termo_garantia_id: selectedTermoGarantia || null,
+      // Vincula o termo de garantia selecionado diretamente no agendamento recém-criado
+      if (agendamentoId && selectedTermoGarantia) {
+        const termoObj = termosGarantia.find((t) => t.id === selectedTermoGarantia);
+        try {
+          await supabase
+            .from('agendamentos')
+            .update({
+              termo_garantia_id: selectedTermoGarantia,
               termo_garantia_texto: termoObj?.conteudo || null,
-            }).eq('id', agendamentoId);
-          } catch (updateErr) {
-            console.warn('Fallback update agendamento termos:', updateErr);
-          }
+            })
+            .eq('id', agendamentoId);
+        } catch (updateErr) {
+          console.warn('Aviso ao vincular termo de garantia na entrada avulsa:', updateErr);
         }
       }
 

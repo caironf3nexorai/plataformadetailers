@@ -15,6 +15,7 @@ import { dispensarVistoriaAgendamento } from '../../utils/checkin';
 import { MarcadorCombustivelDigital } from '../../components/ui/MarcadorCombustivelDigital';
 import { gerarPDFCheckin } from '../../utils/pdfCheckin';
 import { registrarAcaoUsuario } from '../../services/activityTracker';
+import { navegarParaAtendimento } from '../../utils/navegacaoAtendimento';
 import {
   Car,
   Fuel,
@@ -343,9 +344,9 @@ export const FormularioCheckin: React.FC = () => {
 
       // Se o atendimento já foi concluído/finalizado, bloqueia nova vistoria de entrada
       if (agData.status === 'concluido') {
-        navigate(`/atendimento/${agendamentoId}`, { 
+        navegarParaAtendimento(navigate, undefined, agendamentoId, {
           replace: true,
-          state: { aviso: 'Você não realizou vistoria de entrada neste serviço.' }
+          state: { aviso: 'Você não realizou vistoria de entrada neste serviço.' },
         });
         return;
       }

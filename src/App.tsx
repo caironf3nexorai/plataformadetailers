@@ -24,7 +24,6 @@ const PaginaLancamento = lazyWithRetry(() => import('./pages/public/PaginaLancam
 import { Entrar } from './pages/auth/Entrar';
 import { CriarConta } from './pages/auth/CriarConta';
 import { NovaOficina } from './pages/auth/NovaOficina';
-import { Convite } from './pages/auth/Convite';
 import { RecuperarSenha } from './pages/auth/RecuperarSenha';
 
 // Páginas Principais (Core)
@@ -91,6 +90,36 @@ const PainelParceiro = lazyWithRetry(() => import('./pages/parceiro/PainelParcei
 
 import { GlobalErrorBoundary } from './components/ui/GlobalErrorBoundary';
 
+const PaginaNaoEncontrada = () => (
+  <div className="min-h-screen bg-graphite-950 text-vapor-100 flex flex-col items-center justify-center px-6 py-12 text-center">
+    <div className="max-w-md w-full bg-graphite-900/90 border border-graphite-700 rounded-2xl p-6 sm:p-8 flex flex-col items-center gap-4 shadow-xl">
+      <span className="font-mono text-xs uppercase tracking-widest px-3 py-1 rounded-full bg-amber-500/15 border border-amber-500/40 text-amber-400">
+        Erro 404
+      </span>
+      <h1 className="font-display text-2xl sm:text-3xl font-bold text-vapor-100">
+        Página não encontrada
+      </h1>
+      <p className="text-sm text-vapor-400 leading-relaxed">
+        O endereço que você tentou acessar não existe ou foi movido. Volte para o início ou acesse sua oficina.
+      </p>
+      <div className="flex flex-col sm:flex-row gap-2.5 w-full pt-2">
+        <a
+          href="/"
+          className="flex-1 min-h-[48px] inline-flex items-center justify-center rounded-xl bg-amber-500 hover:bg-amber-400 text-graphite-950 font-semibold text-sm px-4 transition-colors"
+        >
+          Ir para o Início
+        </a>
+        <a
+          href="/dashboard"
+          className="flex-1 min-h-[48px] inline-flex items-center justify-center rounded-xl bg-graphite-800 hover:bg-graphite-700 border border-graphite-600 text-vapor-100 font-semibold text-sm px-4 transition-colors"
+        >
+          Abrir Painel
+        </a>
+      </div>
+    </div>
+  </div>
+);
+
 const PaginaCarregando = () => (
   <div className="flex-1 flex flex-col items-center justify-center min-h-[400px] gap-3 text-vapor-400 py-12">
     <div className="w-8 h-8 border-2 border-amber-500/20 border-t-amber-500 rounded-full animate-spin" />
@@ -136,7 +165,6 @@ function App() {
             <Route path="/parceiro/login" element={<LoginParceiro />} />
             <Route path="/parceiro/painel" element={<PainelParceiro />} />
             <Route path="/parceiro/:codigo" element={<PaginaParceiro />} />
-            <Route path="/convite/:token" element={<Convite />} />
             <Route path="/recuperar-senha" element={<RecuperarSenha />} />
             <Route path="/redefinir-senha" element={<RecuperarSenha />} />
             <Route path="/nova-oficina" element={<NovaOficina />} />
@@ -235,6 +263,9 @@ function App() {
                 <Route path="diluicao" element={<DiluicaoInterna />} />
               </Route>
             </Route>
+
+            {/* Fallback 404 amigável (nunca exibe tela em branco para URL desconhecida) */}
+            <Route path="*" element={<PaginaNaoEncontrada />} />
             </Routes>
           </Suspense>
         </GlobalErrorBoundary>

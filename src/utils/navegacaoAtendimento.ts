@@ -1,4 +1,4 @@
-import type { NavigateFunction } from 'react-router-dom';
+import type { NavigateFunction, NavigateOptions } from 'react-router-dom';
 
 /**
  * Retorna a rota da ficha de atendimento (/atendimento/:id) garantindo que um ID válido
@@ -27,12 +27,17 @@ export function obterLinkAtendimento(
 export function navegarParaAtendimento(
   navigate: NavigateFunction,
   execucaoId?: string | null,
-  agendamentoId?: string | null
+  agendamentoId?: string | null,
+  options?: NavigateOptions
 ): void {
   const link = obterLinkAtendimento(execucaoId, agendamentoId);
   if (!link) {
     console.error('[navegacaoAtendimento] Bloqueando navegação para rota inválida.', { execucaoId, agendamentoId });
     return;
   }
-  navigate(link);
+  if (options) {
+    navigate(link, options);
+  } else {
+    navigate(link);
+  }
 }

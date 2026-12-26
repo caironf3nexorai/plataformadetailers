@@ -7,6 +7,7 @@ import { SportGaugeCard } from '../components/ui/SportGauge';
 import { useAuth } from '../contexts/AuthContext';
 import { usePermissao } from '../hooks/usePermissao';
 import { supabase } from '../lib/supabase';
+import { navegarParaAtendimento } from '../utils/navegacaoAtendimento';
 import {
   Car,
   Clock,
@@ -997,7 +998,7 @@ export const Dashboard: React.FC = () => {
           <Card
             onClick={() => {
               if (acao?.agendamentos_sem_confirmacao_count === 1 && acao.agendamentos_sem_confirmacao_lista?.[0]?.agendamento_id) {
-                navigate(`/atendimento/${acao.agendamentos_sem_confirmacao_lista[0].agendamento_id}`);
+                navegarParaAtendimento(navigate, undefined, acao.agendamentos_sem_confirmacao_lista[0].agendamento_id);
               } else if ((acao?.agendamentos_sem_confirmacao_count || 0) > 0) {
                 setModalAcao({
                   titulo: 'Agendamentos Sem Confirmação',
@@ -1474,7 +1475,7 @@ export const Dashboard: React.FC = () => {
                         } else if (modalAcao.tipo === 'contas') {
                           navigate('/financeiro/contas-a-receber');
                         } else if (modalAcao.tipo === 'sem_confirmacao' && item.agendamento_id) {
-                          navigate(`/atendimento/${item.agendamento_id}`);
+                          navegarParaAtendimento(navigate, undefined, item.agendamento_id);
                         } else if (modalAcao.tipo === 'taxas') {
                           navigate('/financeiro/taxas');
                         }

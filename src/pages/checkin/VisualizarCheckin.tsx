@@ -14,6 +14,7 @@ import {
 } from '../../utils/checkin';
 import { getEvidenciaSignedUrl, baixarFoto } from '../../utils/evidencias';
 import { gerarPDFCheckin } from '../../utils/pdfCheckin';
+import { navegarParaAtendimento } from '../../utils/navegacaoAtendimento';
 import { DiagramaVeiculo } from '../../components/checkin/DiagramaVeiculo';
 import { Card } from '../../components/ui/Card';
 import { Button } from '../../components/ui/Button';
@@ -482,7 +483,7 @@ export const VisualizarCheckin: React.FC = () => {
           {agendamento?.id && (
             <Button
               variant="primary"
-              onClick={() => navigate(`/atendimentos/${agendamento.id}`)}
+              onClick={() => navegarParaAtendimento(navigate, undefined, agendamento.id)}
             >
               Ver Atendimento
             </Button>
