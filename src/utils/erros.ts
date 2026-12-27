@@ -382,7 +382,7 @@ export function traduzirErro(erro: any, _contextoTela?: string): ErroTraduzido {
     titulo = 'Valor inválido';
     mensagem = 'Um dos valores preenchidos não é permitido pelas regras do sistema.';
     acao = 'Revise os dados preenchidos no formulário e tente novamente.';
-    ehInesperado = false;
+    ehInesperado = true;
   }
 
   // 9. Conversão de tipo / Sintaxe de Entrada (22P02)

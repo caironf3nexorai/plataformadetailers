@@ -72,4 +72,14 @@ describe('Sistema de Tradução de Erros (erros.ts)', () => {
     expect(res.titulo).toBe('Sem conexão');
     expect(res.mensagem).toContain('Não foi possível conectar ao servidor');
   });
+
+  it('traduz violação de check constraint (Postgres 23514) como erro inesperado rastreável', () => {
+    const res = traduzirErro({
+      code: '23514',
+      message: 'new row for relation "agendamentos" violates check constraint "agendamentos_origem_check"',
+    });
+    expect(res.titulo).toBe('Valor inválido');
+    expect(res.mensagem).toContain('não é permitido pelas regras do sistema');
+    expect(res.ehInesperado).toBe(true);
+  });
 });
